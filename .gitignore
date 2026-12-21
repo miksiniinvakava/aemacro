@@ -1,0 +1,17 @@
+# Build output
+build/
+dist/
+release/
+__pycache__/
+*.pyc
+
+# Personal data: saved mobs, macros, settings and logs
+settings.json
+error_log.txt
+macros/
+targets/
+profiles/
+
+# Editor folders
+.idea/
+.vscode/
