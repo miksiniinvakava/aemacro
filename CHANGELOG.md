@@ -3,6 +3,13 @@
 All notable changes to AeMacroFriend. Dates are when the change was made.
 Versions before 1.5.0 were numbered afterwards, from the project's history.
 
+## [Unreleased]
+
+### Fixed
+- "Only when no target" pressed the auto target key in the middle of a fight, so the target switched to another
+  mob. The target marker is now found even when most of it is hidden behind your character, corpses, fire or
+  spells, and the key waits 2 seconds (was 1.2) without a marker before pressing.
+
 ## [1.5.0] - 2026-12-21
 
 ### Added

@@ -422,55 +422,49 @@ def find_game_view(frame, title):
 
 # --- Valittu kohde: punaiset kulmasulkeet mobin ympärillä -----------------------
 
-# Pelin kohdemerkki on neljä L-kulmaa (sakarat 11 px): punainen, valkoinen, punainen, punainen viiva rinnakkain.
-# Kulmien väli riippuu mobin koosta, joten kulmat etsitään erikseen. Punaisen sävy vaihtelee (r 173-206).
-TARGET_CORNER_SCORE = 0.5  # kulman kummankin sakaran punaisista ja valkoisista pikseleistä näin suuri osa oikein
-TARGET_MIN_CORNERS = 2     # näin monta kulmaa riittää (osa voi olla nimen tai toisen mobin peitossa)
+# Pelin kohdemerkki on neljä L-kulmaa tai lähes yhtenäinen suorakaide: punainen, valkoinen, punainen, punainen
+# viiva rinnakkain (alareunassa ja oikeassa reunassa peilattuna). Punaisen sävy vaihtelee (r 173-206).
+# Kulmat ovat usein hahmon, ruumiiden tai loitsujen peitossa, joten yksikin selvästi näkyvä sakara riittää:
+# tätä raidoitusta ei muualla pelissä ole (ilman kohdetta paras osuma oli 0.42, oikealla sakaralla 1.0).
+TARGET_ARM_LENGTH = 11   # tarkistettavan sakaran pituus pikseleinä
+TARGET_ARM_SCORE = 0.8   # sakaran jokaisesta viivasta (punaiset ja valkoinen) näin suuri osa oikein
 
 
-def _target_corners():
-    """Vasemman yläkulman sakarat (vaaka ja pysty), kumpikin punaisena ja valkoisena osana, ja niiden peilikuvat.
-    Kumpikin sakara tarkistetaan erikseen: muuten viereisen kulman samansuuntainen sakara riittäisi puolikkaaksi."""
-    parts = []
-    for arm in ("h", "v"):
-        red = np.zeros((15, 15), np.float32)
-        white = np.zeros_like(red)
-        if arm == "h":
-            red[0, 4:] = red[2, 4:] = red[3, 4:] = 1
-            white[1, 4:] = 1
-        else:
-            red[4:, 0] = red[4:, 2] = red[4:, 3] = 1
-            white[4:, 1] = 1
-        parts += [red, white]
-    flips = (lambda a: a, np.fliplr, np.flipud, lambda a: np.flipud(np.fliplr(a)))
-    return [[np.ascontiguousarray(f(p)) for p in parts] for f in flips]
+def _target_arms():
+    """Neljä sakaraa (ylä, ala, vasen, oikea), kukin punaisena ja valkoisena osana."""
+    arms = []
+    for white_row in (1, 2):  # yläreunassa valkoinen on 2. viiva ulkoa, alareunassa peilattuna 3.
+        red = np.ones((4, TARGET_ARM_LENGTH), np.float32)
+        red[white_row] = 0
+        white = 1 - red
+        arms += [(red, white), (np.ascontiguousarray(red.T), np.ascontiguousarray(white.T))]
+    return arms
 
 
-TARGET_CORNERS = _target_corners()
+TARGET_ARMS = _target_arms()
 
 
 def has_target(frame):
-    """Onko pelissä valittu kohde, eli näkyvätkö punaiset kulmasulkeet jonkin mobin ympärillä."""
+    """Onko pelissä valittu kohde, eli näkyykö punaisista kulmasulkeista ainakin yksi sakara."""
     b, g, r = (frame[:, :, i].astype(np.int16) for i in range(3))
     red = ((r >= 120) & (g <= 30) & (b <= 30)).astype(np.float32)
-    # Nopea karsinta: kulmissa on vähintään 9 px pitkä punainen vaakaviiva.
-    ys, xs = np.nonzero(cv2.erode(red, np.ones((1, 9), np.uint8)))
+    # Nopea karsinta: sakarassa on vähintään 9 px pitkä punainen vaaka- tai pystyviiva.
+    near = cv2.erode(red, np.ones((1, 9), np.uint8)) + cv2.erode(red, np.ones((9, 1), np.uint8))
+    ys, xs = np.nonzero(near)
     if not len(xs):
         return False
-    x0, y0 = max(0, xs.min() - 30), max(0, ys.min() - 30)
-    x1, y1 = xs.max() + 30, ys.max() + 30
+    x0, y0 = max(0, xs.min() - 15), max(0, ys.min() - 15)
+    x1, y1 = xs.max() + 15, ys.max() + 15
     red = red[y0:y1, x0:x1]
-    if red.shape[0] < 15 or red.shape[1] < 15:
+    if min(red.shape) < TARGET_ARM_LENGTH:
         return False
     white = ((r[y0:y1, x0:x1] > 200) & (g[y0:y1, x0:x1] > 200) & (b[y0:y1, x0:x1] > 200)).astype(np.float32)
-    found = 0
-    for corner in TARGET_CORNERS:
-        score = None
-        for part, img in zip(corner, (red, white, red, white)):
-            s = cv2.matchTemplate(img, part, cv2.TM_CCORR) / part.sum()
-            score = s if score is None else np.minimum(score, s)
-        found += score.max() >= TARGET_CORNER_SCORE
-    return found >= TARGET_MIN_CORNERS
+    for red_part, white_part in TARGET_ARMS:
+        score = np.minimum(cv2.matchTemplate(red, red_part, cv2.TM_CCORR) / red_part.sum(),
+                           cv2.matchTemplate(white, white_part, cv2.TM_CCORR) / white_part.sum())
+        if score.max() >= TARGET_ARM_SCORE:
+            return True
+    return False
 
 
 # --- COMBAT-loki: onko oma hyökkäys käynnissä? -------------------------------

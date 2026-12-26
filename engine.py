@@ -689,7 +689,8 @@ BAR_POLL = 0.5          # kuinka usein (s) HP ja stamina luetaan, kun jokin näp
 STAMINA_REARM = 5.0     # staminan pitää nousta näin monta %-yksikköä rajan yli, jotta uusi lasku painaa heti
 STAMINA_RETRY = 3.0     # jos staminapalkkia ei näy (esim. merellä), sitä etsitään uudelleen näin harvoin (s)
 BAR_NAMES = {"hp": "HP", "stamina": "stamina"}   # ajastetun näppäimen rajan avain -> nimi tilarivillä
-NO_TARGET_WAIT = 1.2    # "only when no target": kohdemerkkiä ei ole näkynyt näin pitkään (s) ennen painallusta
+NO_TARGET_WAIT = 2.0    # "only when no target": kohdemerkkiä ei ole näkynyt näin pitkään (s) ennen painallusta
+                        # (loitsut ja tuli voivat peittää merkin noin sekunnin ajan)
 
 
 class BarReader:
