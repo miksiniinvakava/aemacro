@@ -467,6 +467,85 @@ def has_target(frame):
     return False
 
 
+# --- Riimupaneeli: maagin riimujen määrät ---------------------------------------
+
+# Paneeli löytyy "Rune Slots:" -tekstistä. Paikat ovat kiinteässä ruudukossa tekstin oikealla puolella:
+# ylärivillä paikat 1-4, alarivillä 5-8. Määrä on keskitetty riimun alle vaaleankeltaisin 5x7-numeroin
+# (BGR 123, 255, 255), samalla fontilla kuin pikapalkin F1...F10.
+RUNE_LABEL_SCORE = 0.85
+RUNE_SLOT_PITCH = 35
+RUNE_ROWS = ((126.5, -24), (91.5, 13))   # (ensimmäisen paikan numeron keskikohta x, numerorivin yläreuna y)
+RUNE_SLOTS_PER_ROW = 4                   # tekstin vasemmasta yläkulmasta mitattuna
+RUNE_DIGIT_MAX_DIFF = 4                  # numeron 35 pikselistä näin moni saa poiketa mallista
+RUNE_DIGITS = {
+    0: ".###. #...# #...# #...# #...# #...# .###.",
+    1: "..#.. ###.. ..#.. ..#.. ..#.. ..#.. #####",
+    2: ".###. #...# ....# ...#. ..#.. .#... #####",
+    3: ".###. #...# ....# ..##. ....# #...# .###.",
+    4: "...#. ..##. .#.#. #..#. ##### ...#. ...#.",
+    5: "##### #.... ####. ....# ....# #...# .###.",
+    6: "..##. .#... #.... ####. #...# #...# .###.",
+    7: "##### ....# ...#. ...#. ..#.. ..#.. .#...",
+    8: ".###. #...# #...# .###. #...# #...# .###.",
+    9: ".###. #...# #...# .#### ....# ...#. .##..",
+}
+RUNE_DIGIT_MASKS = {d: np.array([[c == "#" for c in row] for row in text.split()]) for d, text in RUNE_DIGITS.items()}
+
+
+def rune_digit_pixels(img):
+    b, g, r = (img[:, :, i].astype(np.int16) for i in range(3))
+    return (np.abs(b - 123) <= 20) & (g >= 235) & (r >= 235)
+
+
+def find_rune_panel(frame, label, near=None):
+    """"Rune Slots:" -tekstin vasen yläkulma (x, y) tai None, jos riimupaneeli ei ole näkyvissä."""
+    img = frame[:, :, :3]
+    lh, lw = label.shape[:2]
+    if near:
+        x, y = near
+        if 0 <= x and 0 <= y and y + lh <= img.shape[0] and x + lw <= img.shape[1]:
+            s = cv2.matchTemplate(img[y:y + lh, x:x + lw], label, cv2.TM_CCOEFF_NORMED)
+            if s.max() >= RUNE_LABEL_SCORE:
+                return near
+    s = cv2.matchTemplate(img, label, cv2.TM_CCOEFF_NORMED)
+    _, score, _, loc = cv2.minMaxLoc(s)
+    return loc if score >= RUNE_LABEL_SCORE else None
+
+
+def read_rune_number(mask):
+    """Yhden paikan määrä numerorivin maskista: 0, jos numeroa ei ole (paikka tyhjä), None, jos ei saa selvää."""
+    cols = np.nonzero(mask.any(axis=0))[0]
+    if not len(cols):
+        return 0
+    value, x = 0, cols[0]
+    while x < mask.shape[1] and mask[:, x:x + 5].any():
+        cell = np.zeros((7, 5), bool)
+        part = mask[:, x:x + 5]
+        cell[:, :part.shape[1]] = part
+        diffs = {d: int((cell != m).sum()) for d, m in RUNE_DIGIT_MASKS.items()}
+        digit = min(diffs, key=diffs.get)
+        if diffs[digit] > RUNE_DIGIT_MAX_DIFF:
+            return None
+        value, x = value * 10 + digit, x + 6
+    return value
+
+
+def read_runes(frame, pos):
+    """Riimupaikkojen 1-8 määrät listana (0 = tyhjä paikka, None = ei saa selvää). Palauttaa None, jos
+    yhdessäkään paikassa ei ole riimun määrää: silloin paneeli on toisen hahmon kapea versio (esim.
+    "Rune Slots: 0", valkoiset numerot) eikä tyhjiä paikkoja saa täyttää."""
+    img = frame[:, :, :3]
+    values = []
+    for first_x, top in RUNE_ROWS:
+        for k in range(RUNE_SLOTS_PER_ROW):
+            cx, y = int(pos[0] + first_x + k * RUNE_SLOT_PITCH), pos[1] + top
+            if y < 0 or cx - 15 < 0 or y + 7 > img.shape[0] or cx + 15 > img.shape[1]:
+                values.append(None)
+                continue
+            values.append(read_rune_number(rune_digit_pixels(img[y:y + 7, cx - 15:cx + 15])))
+    return values if any(values) else None
+
+
 # --- COMBAT-loki: onko oma hyökkäys käynnissä? -------------------------------
 
 # Oma damage näkyy COMBAT-lokissa vihreänä, mobin damage punaisena. Sävy vaihtelee (esim. (0,255,0)

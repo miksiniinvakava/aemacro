@@ -38,6 +38,10 @@ from theme import (
 
 HOTKEY_RECORD = keyboard.Key.f9   # Ctrl+F9; pelkät F-näppäimet ovat pelin pikapalkissa
 HOTKEY_RUN = keyboard.Key.f10     # Ctrl+F10
+# Ajastetun näppäimen tallennus: muokkausnäppäimet odottavat varsinaista näppäintä, ja niiden tila luetaan
+# Tk:n tapahtumasta (Windowsissa Shift 0x1, Ctrl 0x4, Alt 0x20000).
+MODIFIER_KEYSYMS = {"Control_L", "Control_R", "Shift_L", "Shift_R", "Alt_L", "Alt_R"}
+MODIFIER_STATE = {"Ctrl": 0x4, "Shift": 0x1, "Alt": 0x20000}
 WATCH_INTERVAL_MS = 2000          # kuinka usein uusia/suljettuja peli-ikkunoita tarkistetaan
 
 ALL_MOBS = "All mobs"
@@ -889,22 +893,29 @@ class App:
                    "is under that,\nand at most every N seconds. Stamina below: pressed as soon as stamina falls "
                    "under it, and every N seconds while it stays under.\n"
                    "Click character: after the key, your character is clicked (for bandages: HP below 50, every 12).\n"
-                   "Only when no target: pressed only when no mob is targeted (red corners), e.g. the auto target key. If both are\nfilled in, the key is pressed when either one is low.",
+                   "Only when no target: pressed only when no mob is targeted (red corners), e.g. the auto target key.\n"
+                   "Rune slot (mages): 1-4 = top row of the rune panel, 5-8 = bottom row. The key (e.g. Ctrl+F1) is pressed "
+                   "when that\nslot has fewer runes than Runes below (default 2) or is empty, and every N seconds until "
+                   "it is filled.\nThe rune panel must be open. If several limits are filled in, the key is pressed when "
+                   "any one is low.",
               fg=MUTED, font=SMALL_FONT, justify="left").pack(anchor="w")
         bar_text = tk.StringVar()
         label(win, textvariable=bar_text, fg=GOLD, font=SMALL_FONT, justify="left").pack(
             anchor="w", pady=(2, 6))
-        reader = engine.BarReader(hwnd)
+        reader = engine.BarReader(hwnd, (*engine.BAR_NAMES, "runes"))
 
         def show_bars():
             if not win.winfo_exists():
                 return
             now = reader.read() if user32.IsWindow(hwnd) else {}
-            hp, stamina = now.get("hp"), now.get("stamina")
+            hp, stamina, runes = now.get("hp"), now.get("stamina"), now.get("runes")
             bar_text.set("HP of this window now: "
                          + (f"{hp:.0f}%" if hp is not None else "not found - the heart and its red bar must be visible")
                          + "\nStamina of this window now: "
-                         + (f"{stamina:.0f}%" if stamina is not None else "no bar (the purple bar shows only on land)"))
+                         + (f"{stamina:.0f}%" if stamina is not None else "no bar (the purple bar shows only on land)")
+                         + "\nRunes of this window now: "
+                         + ("  ".join(f"{i}: {'?' if v is None else v}" for i, v in enumerate(runes, 1)) if runes
+                            else "rune panel not found (open it on a mage)"))
             win.after(1000, show_bars)
         show_bars()
         body = tk.Frame(win, bg=PANEL)
@@ -914,9 +925,14 @@ class App:
             item["btn"].config(text="press a key")
 
             def got(e):
+                if e.keysym in MODIFIER_KEYSYMS:   # odotetaan varsinaista näppäintä (esim. Ctrl+F1)
+                    return
                 win.unbind("<Key>")
-                item["key"] = {"vk": e.keycode, "name": e.keysym}
-                item["btn"].config(text=e.keysym)
+                mods = [m for m, bit in MODIFIER_STATE.items() if e.state & bit]
+                item["key"] = {"vk": e.keycode, "name": "+".join([*mods, e.keysym])}
+                if mods:
+                    item["key"]["mods"] = mods
+                item["btn"].config(text=item["key"]["name"])
             win.bind("<Key>", got)
             win.focus_set()
 
@@ -934,6 +950,8 @@ class App:
                 label(body, "Stamina below (%)", fg=GOLD, font=BOLD_FONT).grid(row=0, column=3, sticky="w", padx=4)
                 label(body, "Click character", fg=GOLD, font=BOLD_FONT).grid(row=0, column=4, sticky="w", padx=4)
                 label(body, "Only when no target", fg=GOLD, font=BOLD_FONT).grid(row=0, column=5, sticky="w", padx=4)
+                label(body, "Rune slot", fg=GOLD, font=BOLD_FONT).grid(row=0, column=6, sticky="w", padx=4)
+                label(body, "Runes below", fg=GOLD, font=BOLD_FONT).grid(row=0, column=7, sticky="w", padx=4)
             else:
                 label(body, "No timed keys yet. Click + Key.", fg=MUTED).grid(row=0, column=0, sticky="w")
             for i, item in enumerate(rows, start=1):
@@ -947,16 +965,20 @@ class App:
                 entry(body, item["stamina"]).grid(row=i, column=3, padx=4, pady=2, sticky="w")
                 checkbox(body, "", item["click"]).grid(row=i, column=4, padx=4, pady=2)
                 checkbox(body, "", item["no_target"]).grid(row=i, column=5, padx=4, pady=2)
+                entry(body, item["rune"], width=6).grid(row=i, column=6, padx=4, pady=2, sticky="w")
+                entry(body, item["rune_below"], width=6).grid(row=i, column=7, padx=4, pady=2, sticky="w")
                 button(body, "Remove", lambda it=item: remove(it), font=BODY_FONT).grid(
-                    row=i, column=6, padx=4, pady=2)
+                    row=i, column=8, padx=4, pady=2)
 
-        def add(key=None, every=30, hp=None, stamina=None, click=False, no_target=False):
+        def add(key=None, every=30, hp=None, stamina=None, click=False, no_target=False, rune=None, rune_below=None):
             rows.append({"key": key, "every": tk.StringVar(value=f"{every:g}" if isinstance(every, float)
                                                            else str(every)),
                          "hp": tk.StringVar(value=f"{hp:g}" if hp else ""),
                          "stamina": tk.StringVar(value=f"{stamina:g}" if stamina else ""),
                          "click": tk.BooleanVar(value=bool(click)),
-                         "no_target": tk.BooleanVar(value=bool(no_target)), "btn": None})
+                         "no_target": tk.BooleanVar(value=bool(no_target)),
+                         "rune": tk.StringVar(value=str(rune) if rune else ""),
+                         "rune_below": tk.StringVar(value=f"{rune_below:g}" if rune_below else ""), "btn": None})
 
         def add_new():
             add()
@@ -964,8 +986,9 @@ class App:
             capture(rows[-1])
 
         for t in self.timer_keys.get(hwnd) or []:
-            add({"vk": t["vk"], "name": t["name"]}, t.get("every", 30), t.get("hp"), t.get("stamina"), t.get("click_self"),
-                t.get("no_target"))
+            key = {k: t[k] for k in ("vk", "name", "mods") if k in t}
+            add(key, t.get("every", 30), t.get("hp"), t.get("stamina"), t.get("click_self"), t.get("no_target"),
+                t.get("rune"), t.get("rune_below"))
         draw()
 
         def save():
@@ -978,6 +1001,11 @@ class App:
                         timer["click_self"] = True
                     if item["no_target"].get():
                         timer["no_target"] = True
+                    slot = int(engine.to_float(item["rune"].get(), 0))
+                    if 1 <= slot <= 8:
+                        timer["rune"] = slot
+                        below = engine.to_float(item["rune_below"].get(), 0)
+                        timer["rune_below"] = below if below > 0 else engine.RUNE_BELOW
                     for bar in engine.BAR_NAMES:
                         limit = engine.to_float(item[bar].get().replace("%", "").strip(), 0)
                         if limit > 0:

@@ -92,6 +92,11 @@ GUIDE = [
           "pressed only when no mob has the red target corners, so your target stays on one mob until it dies, "
           "and then the next mob is targeted. Set Every to about 2 seconds. Use it instead of a macro that "
           "presses the target key all the time."),
+    ("b", "Rune slot (mages): refills a rune automatically. Put your refill hotkey in Key (click the key button, "
+          "then press for example Ctrl+F1), the slot number in Rune slot (1-4 = top row of the rune panel from the "
+          "left, 5-8 = bottom row) and Every 3. The key is pressed when that slot has fewer runes than Runes below "
+          "(default 2) or is empty, and again every 3 seconds until it is filled. Add one row per rune. The rune "
+          "panel must be open and visible; the window shows the counts it reads under Runes of this window now."),
     ("b", "Timed keys work alone or together with Mob, Macro, Follow and gathering. They keep going while you move "
           "the character yourself. You can change them while the program is running."),
 
