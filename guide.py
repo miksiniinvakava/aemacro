@@ -92,6 +92,10 @@ GUIDE = [
           "pressed only when no mob has the red target corners, so your target stays on one mob until it dies, "
           "and then the next mob is targeted. Set Every to about 2 seconds. Use it instead of a macro that "
           "presses the target key all the time."),
+    ("b", "Class: choose Mage or Warrior on a game window's row to fill its Timed keys with that class's default "
+          "keys. Mage: rune refills Ctrl+F1...Ctrl+F8 for rune slots 1-8. Warrior: heal, stamina, bandage and auto "
+          "target keys. To change a default, edit the keys in Timed keys and click Save as Mage default (or "
+          "Warrior)."),
     ("b", "Rune slot (mages): refills a rune automatically. Put your refill hotkey in Key (click the key button, "
           "then press for example Ctrl+F1), the slot number in Rune slot (1-4 = top row of the rune panel from the "
           "left, 5-8 = bottom row) and Every 3. The key is pressed when that slot has fewer runes than Runes below "

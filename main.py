@@ -51,7 +51,12 @@ CHOPPING = "♣ Lumberjacking"
 LEGACY_GATHER = {"⛏ Mine rock": MINING, "♣ Chop trees": CHOPPING}
 WHEN = ("Continuously", "When mob found", "When attacked")
 ROLES = ("Independent", "Leader", "Follower")
-ROW_KEYS = ("mob", "macro", "when", "role", "follow", "gather")  # ikkunan rivin valinnat
+ROW_KEYS = ("mob", "macro", "when", "role", "follow", "gather", "char")  # ikkunan rivin valinnat
+# Hahmoluokka: valinta asettaa ikkunan ajastetuiksi näppäimiksi luokan oletukset (settings["class_keys"]).
+CLASSES = ("Mage", "Warrior")
+# Maagin oletus: riimupaikkojen 1-8 täyttö Ctrl+F1...Ctrl+F8 (F1 = vk 112).
+MAGE_KEYS = [{"vk": 111 + i, "name": f"Ctrl+F{i}", "mods": ["Ctrl"], "every": 3.0, "rune": i,
+              "rune_below": engine.RUNE_BELOW} for i in range(1, 9)]
 # Vanhoihin (suomenkielisiin) asetuksiin tallentuneet arvot.
 LEGACY_ROW_VALUES = {"Kaikki mobit": ALL_MOBS, "Jatkuvasti": WHEN[0], "Kun mobi löytyy": WHEN[1],
                      "Itsenäinen": ROLES[0], "Johtaja": ROLES[1], "Seuraaja": ROLES[2]}
@@ -732,7 +737,7 @@ class App:
                       fg=MUTED, font=SMALL_FONT).grid(row=0, column=0, sticky="w")
             return
         for col, text in enumerate(("Window", "", "Mob", "Macro", "When macro", "Role", "Follow", "Combat log",
-                                   "Timed keys")):
+                                   "Class", "Timed keys")):
             label(self.win_body, text, fg=GOLD, font=BOLD_FONT).grid(row=0, column=col, sticky="w", padx=4)
         for col, text in enumerate(("Window", "", "Gathering", "Messages", "Map")):
             label(self.gather_body, text, fg=GOLD, font=BOLD_FONT).grid(row=0, column=col, sticky="w", padx=4)
@@ -754,6 +759,7 @@ class App:
                    "role": tk.StringVar(value=saved.get("role", ROLES[0])),
                    "follow": tk.BooleanVar(value=bool(saved.get("follow"))),
                    "gather": tk.StringVar(value=saved.get("gather") or NO_TASK),
+                   "char": tk.StringVar(value=saved.get("char") or NO_TASK),
                    "status": tk.StringVar(value=self.part_text(h))}
             self.rows[h] = row
             r = 1 + 2 * i
@@ -768,14 +774,16 @@ class App:
             combobox(self.win_body, row["role"], ROLES, width=11).grid(row=r, column=5, padx=4, pady=(4, 0))
             checkbox(self.win_body, "", row["follow"]).grid(row=r, column=6, pady=(4, 0))
             self.region_button(self.win_body, h, "combat").grid(row=r, column=7, padx=4, pady=(4, 0))
+            combobox(self.win_body, row["char"], (NO_TASK,) + CLASSES, width=8).grid(row=r, column=8, padx=4,
+                                                                                   pady=(4, 0))
             tbtn = button(self.win_body, "", None, font=BODY_FONT, width=9)
             tbtn.config(command=lambda h=h, b=tbtn: self.edit_timers(h, b))
-            tbtn.grid(row=r, column=8, padx=4, pady=(4, 0))
+            tbtn.grid(row=r, column=9, padx=4, pady=(4, 0))
             self.row_buttons[h, "timers"] = tbtn
             self.show_timers(h, tbtn)
             # width=1 + sticky="ew": teksti täyttää rivin leveyden, mutta ei kasvata ikkunaa, kun se muuttuu.
             label(self.win_body, textvariable=row["status"], fg=MUTED, font=SMALL_FONT, width=1, anchor="w").grid(
-                row=r + 1, column=2, columnspan=7, sticky="ew", padx=4)
+                row=r + 1, column=2, columnspan=8, sticky="ew", padx=4)
             # Sama ikkuna Gathering-välilehdellä.
             gb = self.gather_body
             label(gb, f"⛨ {self.window_label(h)}", font=BOLD_FONT).grid(row=r, column=0, sticky="w", padx=4)
@@ -790,6 +798,8 @@ class App:
             self.row_combos.append((mob_cb, row["mob"], macro_cb, row["macro"]))
             # Follow rastitettu, mutta leaderin nimeä ei vielä ole: kysytään se heti.
             row["follow"].trace_add("write", lambda *_, h=h: self.on_follow_ticked(h))
+            # Luokan valinta asettaa ajastetut näppäimet ennen kuin ajossa oleva ikkuna käynnistetään uudelleen.
+            row["char"].trace_add("write", lambda *_, h=h: self.on_class_chosen(h))
             for key in ROW_KEYS:
                 row[key].trace_add("write", lambda *_, h=h, k=key: self.on_row_change(h, k))
         self.gather_body.grid_columnconfigure(5, weight=1)
@@ -991,7 +1001,7 @@ class App:
                 t.get("rune"), t.get("rune_below"))
         draw()
 
-        def save():
+        def collect():
             timers = []
             for item in rows:
                 every = engine.to_float(item["every"].get(), 0)
@@ -1011,6 +1021,10 @@ class App:
                         if limit > 0:
                             timer[bar] = min(100.0, limit)
                     timers.append(timer)
+            return timers
+
+        def save():
+            timers = collect()
             if timers:
                 self.timer_keys[hwnd] = timers
             else:
@@ -1021,9 +1035,22 @@ class App:
             self.set_status(f"{name}: {len(timers)} timed key{'s' if len(timers) != 1 else ''} saved.")
             self.on_row_change(hwnd, "timers")
 
+        def save_default():
+            name = self.rows[hwnd]["char"].get() if hwnd in self.rows else NO_TASK
+            if name not in CLASSES:
+                return
+            timers = collect()
+            self.settings["class_keys"] = {**(self.settings.get("class_keys") or {}), name: timers}
+            self.save_settings()
+            self.set_status(f"{len(timers)} keys saved as the {name} default. Choosing {name} as the Class "
+                            f"of a window now gives these keys.")
+
         bar = tk.Frame(win, bg=PANEL)
         bar.pack(fill="x", pady=(8, 0))
         button(bar, "+ Key", add_new, font=BODY_FONT).pack(side="left")
+        char = self.rows[hwnd]["char"].get() if hwnd in self.rows else NO_TASK
+        if char in CLASSES:
+            button(bar, f"Save as {char} default", save_default, font=BODY_FONT).pack(side="left", padx=8)
         button(bar, "Save", save, primary=True).pack(side="right")
         win.protocol("WM_DELETE_WINDOW", save)
 
@@ -1575,6 +1602,29 @@ class App:
                             hunt_config(self.settings, spec["trigger"], self.combat_regions.get(h), spec["attacked"]),
                             stop, self.job_status(h, "Mob"), sh, is_leader))
 
+    def class_keys(self, name):
+        """Luokan oletusnäppäimet (kopio): tallennetut tai maagille riimujen täyttö."""
+        stored = (self.settings.get("class_keys") or {}).get(name)
+        keys = stored if stored is not None else (MAGE_KEYS if name == "Mage" else [])
+        return json.loads(json.dumps(keys))
+
+    def on_class_chosen(self, h):
+        """Rivin luokaksi valittiin Mage tai Warrior: ikkunan ajastetuiksi näppäimiksi luokan oletukset."""
+        name = self.rows[h]["char"].get() if h in self.rows else NO_TASK
+        if name not in CLASSES:
+            return
+        keys = self.class_keys(name)
+        if keys:
+            self.timer_keys[h] = keys
+        else:
+            self.timer_keys.pop(h, None)
+        btn = self.row_buttons.get((h, "timers"))
+        if btn is not None:
+            self.show_timers(h, btn)
+        self.save_settings()
+        self.set_status(f"{self.window_label(h)}: {name} timed keys set ({len(keys)} keys). "
+                        f"Change them with the Timed keys button.")
+
     def on_row_change(self, h, key):
         """Rivin valinta muuttui: ajon aikana ikkunan työt käynnistetään uudelleen uusilla valinnoilla.
         Pieni viive, jotta useampi peräkkäinen muutos käynnistää uudelleen vain kerran."""
@@ -1865,6 +1915,9 @@ class App:
                 self.mobs.append(t.name)
         mode = self.settings["click_mode"]
         self.settings["click_mode"] = LEGACY_CLICK_MODES.get(mode, mode)
+        if "class_keys" not in self.settings:
+            first = (data.get("windows") or [{}])[0].get("timers") or []
+            self.settings["class_keys"] = {"Mage": MAGE_KEYS, "Warrior": first}
         self.saved_rows = []
         for row in data.get("windows", []):
             row = {k: LEGACY_ROW_VALUES.get(v, v) if k in ("mob", "when", "role") else v for k, v in row.items()}

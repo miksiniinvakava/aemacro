@@ -9,6 +9,9 @@ Versions before 1.5.0 were numbered afterwards, from the project's history.
 - Rune refill for mages: a timed key can watch one slot of the rune panel and press its refill hotkey
   (for example Ctrl+F1) when the slot has fewer than 2 runes (or a set number) or is empty.
 - Timed keys can be Ctrl, Shift or Alt combinations.
+- Class choice (Mage or Warrior) for each game window: it fills the window's timed keys with that class's default
+  keys. Mage default: rune refills Ctrl+F1...Ctrl+F8 for slots 1-8. Warrior default: Window 1's timed keys.
+  Either default can be changed with "Save as ... default" in the Timed keys window.
 
 ### Fixed
 - "Only when no target" pressed the auto target key in the middle of a fight, so the target switched to another
