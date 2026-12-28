@@ -774,20 +774,33 @@ class CharacterSpot:
         return None if frame is None else vision.find_game_view(frame, CharacterSpot.title)
 
 
+AFTER_KEY_WAIT = 0.6    # riimun täytön jälkeen ennen loitsun valintanäppäintä (s): peli reagoi ~0,45 s viiveellä
+
+
+def press_key(player, key, stop):
+    """Painaa näppäimen {"vk", "mods"}; muokkausnäppäimet (esim. Ctrl+F1) pidetään pohjassa sen ympärillä."""
+    mods = [MODIFIER_VKS[m] for m in key.get("mods", ()) if m in MODIFIER_VKS]
+    for vk in mods:
+        player.play({"type": "key", "vk": vk, "down": True})
+        stop.wait(0.03)
+    player.play({"type": "key", "vk": key["vk"], "down": True})
+    stop.wait(0.05)
+    player.play({"type": "key", "vk": key["vk"], "down": False})
+    for vk in reversed(mods):
+        stop.wait(0.03)
+        player.play({"type": "key", "vk": vk, "down": False})
+
+
 def press_timer_key(player, t, stop, find_self=None):
     """Painaa ajastetun näppäimen. click_self: sen jälkeen klikataan omaa hahmoa (esim. side: näppäin ja
-    sitten klikkaus hahmoon). Palauttaa virheviestin tai None."""
-    mods = [MODIFIER_VKS[m] for m in t.get("mods", ()) if m in MODIFIER_VKS]
+    sitten klikkaus hahmoon). after: sen jälkeen painetaan toinen näppäin (riimun täyttö poistaa aktiivisen
+    loitsun, joten loitsu valitaan uudelleen). Palauttaa virheviestin tai None."""
     with mouse_lock(player.hwnd):   # muut työt eivät klikkaa näppäimen ja hahmon klikkauksen väliin
-        for vk in mods:             # esim. Ctrl+F1: Ctrl pohjaan ennen F1:tä ja ylös sen jälkeen
-            player.play({"type": "key", "vk": vk, "down": True})
-            stop.wait(0.03)
-        player.play({"type": "key", "vk": t["vk"], "down": True})
-        stop.wait(0.05)
-        player.play({"type": "key", "vk": t["vk"], "down": False})
-        for vk in reversed(mods):
-            stop.wait(0.03)
-            player.play({"type": "key", "vk": vk, "down": False})
+        press_key(player, t, stop)
+        if t.get("after") and t["after"].get("vk"):
+            if stop.wait(AFTER_KEY_WAIT):
+                return None
+            press_key(player, t["after"], stop)
         if not t.get("click_self"):
             return None
         if stop.wait(SELF_CLICK_WAIT):
@@ -869,7 +882,8 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
             # Ajastettu näppäin pysyy aikataulussaan; rajallisen odotus alkaa painalluksesta.
             limited = t.get("hp") or t.get("stamina") or t.get("no_target") or t.get("rune")
             due[i] = now + t["every"] if limited else max(due[i] + t["every"], now + TIMER_GAP)
-            status(f"pressed {t['name']}" + (" and clicked the character" if t.get("click_self") and not problem else "")
+            then = f" then {t['after']['name']}" if t.get("after") and t["after"].get("vk") else ""
+            status(f"pressed {t['name']}{then}" + (" and clicked the character" if t.get("click_self") and not problem else "")
                    + (f" at {', '.join(seen)}" if seen else "") + (f" - {problem}" if problem else "")
                    + f" ({presses} presses)")
             continue

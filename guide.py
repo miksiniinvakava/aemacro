@@ -101,6 +101,9 @@ GUIDE = [
           "left, 5-8 = bottom row) and Every 3. The key is pressed when that slot has fewer runes than Runes below "
           "(default 2) or is empty, and again every 3 seconds until it is filled. Add one row per rune. The rune "
           "panel must be open and visible; the window shows the counts it reads under Runes of this window now."),
+    ("b", "A rune refill deselects your active spell. To select it again automatically, click the button next to "
+          "After a rune refill, press, and press your spell's hotkey. It is pressed about half a second after each "
+          "refill. Clear removes it."),
     ("b", "Timed keys work alone or together with Mob, Macro, Follow and gathering. They keep going while you move "
           "the character yourself. You can change them while the program is running."),
 

@@ -946,6 +946,10 @@ class App:
             win.bind("<Key>", got)
             win.focus_set()
 
+        # Riimun täytön jälkeen painettava näppäin (aktiivisen loitsun valinta), yhteinen kaikille riimuriveille.
+        after = {"key": next((t["after"] for t in self.timer_keys.get(hwnd) or [] if t.get("after")), None),
+                 "btn": None}
+
         def remove(item):
             rows.remove(item)
             draw()
@@ -1016,6 +1020,8 @@ class App:
                         timer["rune"] = slot
                         below = engine.to_float(item["rune_below"].get(), 0)
                         timer["rune_below"] = below if below > 0 else engine.RUNE_BELOW
+                        if after["key"]:
+                            timer["after"] = dict(after["key"])
                     for bar in engine.BAR_NAMES:
                         limit = engine.to_float(item[bar].get().replace("%", "").strip(), 0)
                         if limit > 0:
@@ -1044,6 +1050,18 @@ class App:
             self.save_settings()
             self.set_status(f"{len(timers)} keys saved as the {name} default. Choosing {name} as the Class "
                             f"of a window now gives these keys.")
+
+        def clear_after():
+            after["key"] = None
+            after["btn"].config(text="none")
+
+        spell = tk.Frame(win, bg=PANEL)
+        spell.pack(fill="x", pady=(8, 0))
+        label(spell, "After a rune refill, press (to select your spell again):", font=BODY_FONT).pack(side="left")
+        after["btn"] = button(spell, after["key"]["name"] if after["key"] else "none", None, font=BODY_FONT, width=14)
+        after["btn"].config(command=lambda: capture(after))
+        after["btn"].pack(side="left", padx=8)
+        button(spell, "Clear", clear_after, font=BODY_FONT).pack(side="left")
 
         bar = tk.Frame(win, bg=PANEL)
         bar.pack(fill="x", pady=(8, 0))
