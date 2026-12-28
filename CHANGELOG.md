@@ -3,7 +3,7 @@
 All notable changes to AeMacroFriend. Dates are when the change was made.
 Versions before 1.5.0 were numbered afterwards, from the project's history.
 
-## [Unreleased]
+## [1.6.0] - 2026-12-29
 
 ### Added
 - Rune refill for mages: a timed key can watch one slot of the rune panel and press its refill hotkey
