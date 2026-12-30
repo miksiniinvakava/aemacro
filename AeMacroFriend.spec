@@ -5,7 +5,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('assets/icon.ico', 'assets'), ('assets/icon.png', 'assets'), ('assets/hp_heart.png', 'assets'), ('assets/stamina_icon.png', 'assets'), ('assets/game_window_title.png', 'assets'), ('assets/rune_slots_label.png', 'assets'), ('assets/mining_nothing.png', 'assets'), ('assets/mining_cannot.png', 'assets'), ('assets/mining_prompt.png', 'assets'), ('assets/chop_nothing.png', 'assets'), ('assets/chop_prompt.png', 'assets'), ('assets/chop_cannot.png', 'assets')],
+    datas=[('assets/icon.ico', 'assets'), ('assets/icon.png', 'assets'), ('assets/hp_heart.png', 'assets'), ('assets/stamina_icon.png', 'assets'), ('assets/game_window_title.png', 'assets'), ('assets/rune_slots_label.png', 'assets'), ('assets/spell_cursor.png', 'assets'), ('assets/mining_nothing.png', 'assets'), ('assets/mining_cannot.png', 'assets'), ('assets/mining_prompt.png', 'assets'), ('assets/chop_nothing.png', 'assets'), ('assets/chop_prompt.png', 'assets'), ('assets/chop_cannot.png', 'assets')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

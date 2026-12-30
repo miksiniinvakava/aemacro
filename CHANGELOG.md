@@ -3,6 +3,13 @@
 All notable changes to AeMacroFriend. Dates are when the change was made.
 Versions before 1.5.0 were numbered afterwards, from the project's history.
 
+## [Unreleased]
+
+### Added
+- "Only when spell is off" for timed keys (mages): the key is pressed when the game's cursor is the green arrow
+  (no spell selected), so the attack spell stays selected. Nothing is pressed while the spell crosshair shows or
+  the cursor isn't visible.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added

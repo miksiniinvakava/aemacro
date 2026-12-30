@@ -904,6 +904,9 @@ class App:
                    "under it, and every N seconds while it stays under.\n"
                    "Click character: after the key, your character is clicked (for bandages: HP below 50, every 12).\n"
                    "Only when no target: pressed only when no mob is targeted (red corners), e.g. the auto target key.\n"
+                   "Only when spell is off (mages): pressed when the cursor is the green arrow, e.g. your attack spell's "
+                   "hotkey, so the\nspell stays selected. Nothing is pressed while the cursor shows the spell "
+                   "crosshair or isn't in the game window.\n"
                    "Rune slot (mages): 1-4 = top row of the rune panel, 5-8 = bottom row. The key (e.g. Ctrl+F1) is pressed "
                    "when that\nslot has fewer runes than Runes below (default 2) or is empty, and every N seconds until "
                    "it is filled.\nThe rune panel must be open. If several limits are filled in, the key is pressed when "
@@ -912,20 +915,23 @@ class App:
         bar_text = tk.StringVar()
         label(win, textvariable=bar_text, fg=GOLD, font=SMALL_FONT, justify="left").pack(
             anchor="w", pady=(2, 6))
-        reader = engine.BarReader(hwnd, (*engine.BAR_NAMES, "runes"))
+        reader = engine.BarReader(hwnd, (*engine.BAR_NAMES, "runes", "spell"))
 
         def show_bars():
             if not win.winfo_exists():
                 return
             now = reader.read() if user32.IsWindow(hwnd) else {}
-            hp, stamina, runes = now.get("hp"), now.get("stamina"), now.get("runes")
+            hp, stamina, runes, spell = now.get("hp"), now.get("stamina"), now.get("runes"), now.get("spell")
             bar_text.set("HP of this window now: "
                          + (f"{hp:.0f}%" if hp is not None else "not found - the heart and its red bar must be visible")
                          + "\nStamina of this window now: "
                          + (f"{stamina:.0f}%" if stamina is not None else "no bar (the purple bar shows only on land)")
                          + "\nRunes of this window now: "
                          + ("  ".join(f"{i}: {'?' if v is None else v}" for i, v in enumerate(runes, 1)) if runes
-                            else "rune panel not found (open it on a mage)"))
+                            else "rune panel not found (open it on a mage)")
+                         + "\nCursor of this window now: "
+                         + {True: "spell selected (crosshair)", False: "no spell (green arrow)"}.get(
+                             spell, "not seen (move the mouse over the game window)"))
             win.after(1000, show_bars)
         show_bars()
         body = tk.Frame(win, bg=PANEL)
@@ -966,6 +972,7 @@ class App:
                 label(body, "Only when no target", fg=GOLD, font=BOLD_FONT).grid(row=0, column=5, sticky="w", padx=4)
                 label(body, "Rune slot", fg=GOLD, font=BOLD_FONT).grid(row=0, column=6, sticky="w", padx=4)
                 label(body, "Runes below", fg=GOLD, font=BOLD_FONT).grid(row=0, column=7, sticky="w", padx=4)
+                label(body, "Only when spell is off", fg=GOLD, font=BOLD_FONT).grid(row=0, column=8, sticky="w", padx=4)
             else:
                 label(body, "No timed keys yet. Click + Key.", fg=MUTED).grid(row=0, column=0, sticky="w")
             for i, item in enumerate(rows, start=1):
@@ -981,10 +988,12 @@ class App:
                 checkbox(body, "", item["no_target"]).grid(row=i, column=5, padx=4, pady=2)
                 entry(body, item["rune"], width=6).grid(row=i, column=6, padx=4, pady=2, sticky="w")
                 entry(body, item["rune_below"], width=6).grid(row=i, column=7, padx=4, pady=2, sticky="w")
+                checkbox(body, "", item["spell_off"]).grid(row=i, column=8, padx=4, pady=2)
                 button(body, "Remove", lambda it=item: remove(it), font=BODY_FONT).grid(
-                    row=i, column=8, padx=4, pady=2)
+                    row=i, column=9, padx=4, pady=2)
 
-        def add(key=None, every=30, hp=None, stamina=None, click=False, no_target=False, rune=None, rune_below=None):
+        def add(key=None, every=30, hp=None, stamina=None, click=False, no_target=False, rune=None, rune_below=None,
+                spell_off=False):
             rows.append({"key": key, "every": tk.StringVar(value=f"{every:g}" if isinstance(every, float)
                                                            else str(every)),
                          "hp": tk.StringVar(value=f"{hp:g}" if hp else ""),
@@ -992,7 +1001,8 @@ class App:
                          "click": tk.BooleanVar(value=bool(click)),
                          "no_target": tk.BooleanVar(value=bool(no_target)),
                          "rune": tk.StringVar(value=str(rune) if rune else ""),
-                         "rune_below": tk.StringVar(value=f"{rune_below:g}" if rune_below else ""), "btn": None})
+                         "rune_below": tk.StringVar(value=f"{rune_below:g}" if rune_below else ""),
+                         "spell_off": tk.BooleanVar(value=bool(spell_off)), "btn": None})
 
         def add_new():
             add()
@@ -1002,7 +1012,7 @@ class App:
         for t in self.timer_keys.get(hwnd) or []:
             key = {k: t[k] for k in ("vk", "name", "mods") if k in t}
             add(key, t.get("every", 30), t.get("hp"), t.get("stamina"), t.get("click_self"), t.get("no_target"),
-                t.get("rune"), t.get("rune_below"))
+                t.get("rune"), t.get("rune_below"), t.get("spell_off"))
         draw()
 
         def collect():
@@ -1015,6 +1025,8 @@ class App:
                         timer["click_self"] = True
                     if item["no_target"].get():
                         timer["no_target"] = True
+                    if item["spell_off"].get():
+                        timer["spell_off"] = True
                     slot = int(engine.to_float(item["rune"].get(), 0))
                     if 1 <= slot <= 8:
                         timer["rune"] = slot

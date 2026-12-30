@@ -104,6 +104,10 @@ GUIDE = [
     ("b", "A rune refill deselects your active spell. To select it again automatically, click the button next to "
           "After a rune refill, press, and press your spell's hotkey. It is pressed about half a second after each "
           "refill. Clear removes it."),
+    ("b", "Only when spell is off (mages): add your attack spell's hotkey, Every 2, and tick this. The key is "
+          "pressed whenever the cursor in that game window is the green arrow (no spell selected), so the spell "
+          "stays ready. Nothing is pressed while the cursor is the spell crosshair, or when the cursor isn't over "
+          "the game window. The Timed keys window shows what it sees under Cursor of this window now."),
     ("b", "Timed keys work alone or together with Mob, Macro, Follow and gathering. They keep going while you move "
           "the character yourself. You can change them while the program is running."),
 

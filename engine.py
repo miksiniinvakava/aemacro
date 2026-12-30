@@ -697,7 +697,7 @@ NO_TARGET_WAIT = 2.0    # "only when no target": kohdemerkkiä ei ole näkynyt n
 
 class BarReader:
     """Lukee ikkunan HP:n (hahmon tai laivan) ja staminan palkeista. Palkit löytyvät kuvakkeistaan itsestään."""
-    heart = stamina = rune_label = None
+    heart = stamina = rune_label = spell = None
 
     def __init__(self, hwnd, bars=tuple(BAR_NAMES)):
         self.hwnd = hwnd
@@ -710,6 +710,7 @@ class BarReader:
             BarReader.stamina = vision.load_png(base / "stamina_icon.png")
             BarReader.heart = vision.load_png(base / "hp_heart.png")[:, :, :3]
             BarReader.rune_label = vision.load_png(base / "rune_slots_label.png")[:, :, :3]
+            BarReader.spell = vision.spell_cursor_parts(vision.load_png(base / "spell_cursor.png")[:, :, :3])
 
     def read(self):
         """{"hp": %, "stamina": %, "target": bool, "runes": [paikkojen 1-8 määrät]}; arvo on None, jos palkkia
@@ -721,6 +722,8 @@ class BarReader:
             return values
         if "target" in values:
             values["target"] = vision.has_target(frame[:, :, :3])
+        if "spell" in values:   # True = loitsu valittu, False = nuoli (ei loitsua), None = kursoria ei näy
+            values["spell"] = vision.spell_cursor(frame, BarReader.spell)
         if "runes" in values and time.monotonic() >= self.runes_at:
             pos = self.pos["runes"] = vision.find_rune_panel(frame, BarReader.rune_label, self.pos.get("runes"))
             values["runes"] = vision.read_runes(frame, pos) if pos else None
@@ -814,8 +817,8 @@ def press_timer_key(player, t, stop, find_self=None):
 
 def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
     """Painaa pikanäppäimiä (esim. parannus, totemit): timers = [{"vk", "name", "mods", "every", "hp", "stamina",
-    "no_target", "rune", "rune_below"}]. rune: riimupaikka 1-8, jonka täyttönäppäin painetaan, kun määrä on alle
-    rune_below.
+    "no_target", "rune", "rune_below", "spell_off"}]. rune: riimupaikka 1-8, jonka täyttönäppäin painetaan, kun määrä
+    on alle rune_below. spell_off: painetaan vain, kun kursori on vihreä nuoli eli loitsua ei ole valittu.
     Ilman rajaa näppäin painetaan heti alussa ja sitten every sekunnin välein. Jos hp tai stamina on annettu,
     näppäin painetaan vain, kun palkki on alle rajan (%), ja enintään every sekunnin välein (juoman
     odotusaika). Palkin puuttuminen: katso bar_low. no_target: painetaan vain, kun pelissä ei ole valittua
@@ -828,7 +831,7 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
     now = time.monotonic()
     due = [now + i * TIMER_GAP for i in range(len(timers))]
     rearmed = [False] * len(timers)   # stamina on käynyt rajan yli painalluksen jälkeen
-    needs = {**{b: b for b in BAR_NAMES}, "target": "no_target", "runes": "rune"}   # luettava -> ajastimen avain
+    needs = {**{b: b for b in BAR_NAMES}, "target": "no_target", "runes": "rune", "spell": "spell_off"}
     used = [b for b, key in needs.items() if any(t.get(key) for t in timers)]
     if used and read_bars is None:
         read_bars = BarReader(player.hwnd, used).read
@@ -840,6 +843,8 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
     def show(bar):
         if bar == "target":
             return "target on" if values.get("target") else "no target"
+        if bar == "spell":
+            return {True: "spell ready", False: "spell off"}.get(values.get("spell"), "cursor not seen")
         if bar == "runes":
             runes = values.get("runes")
             return ("runes " + " ".join("?" if v is None else str(v) for v in runes) if runes
@@ -868,7 +873,8 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
             status(", ".join(show(b) for b in used) + f" ({presses} presses)")
         no_target = values.get("target") is False and now - target_seen >= NO_TARGET_WAIT
         ready = [i for i, t in enumerate(timers)
-                 if due[i] <= now and bar_low(t, values) and (no_target or not t.get("no_target"))]
+                 if due[i] <= now and bar_low(t, values) and (no_target or not t.get("no_target"))
+                 and (values.get("spell") is False or not t.get("spell_off"))]
         if ready and now - last_press >= TIMER_GAP:
             i = min(ready, key=due.__getitem__)
             t = timers[i]
@@ -880,7 +886,7 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
             if t.get("rune") and rune_count(t, values) is not None:
                 seen.append(f"rune slot {t['rune']} {rune_count(t, values)}")
             # Ajastettu näppäin pysyy aikataulussaan; rajallisen odotus alkaa painalluksesta.
-            limited = t.get("hp") or t.get("stamina") or t.get("no_target") or t.get("rune")
+            limited = t.get("hp") or t.get("stamina") or t.get("no_target") or t.get("rune") or t.get("spell_off")
             due[i] = now + t["every"] if limited else max(due[i] + t["every"], now + TIMER_GAP)
             then = f" then {t['after']['name']}" if t.get("after") and t["after"].get("vk") else ""
             status(f"pressed {t['name']}{then}" + (" and clicked the character" if t.get("click_self") and not problem else "")

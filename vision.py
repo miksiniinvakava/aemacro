@@ -546,6 +546,59 @@ def read_runes(frame, pos):
     return values if any(values) else None
 
 
+# --- Kursori: onko loitsu valittuna? --------------------------------------------
+
+# Peli piirtää kursorin itse, joten se näkyy taustakuvassa viimeisimmän hiiriviestin kohdalla. Ilman loitsua
+# kursori on vihreä nuoli (8 suuntaa, eri kokoja), valitulla loitsulla tähtäin: neljä nuolenkärkeä keskellä
+# olevaa plussaa kohti. Molemmat ovat puhdasta vihreää (vain G-kanava) mustalla reunuksella.
+SPELL_CURSOR_SCORE = 0.8   # tähtäimen vihreistä pikseleistä osuttava osa, vähennettynä vihreällä reunuksessa
+ARROW_MIN_AREA = 60        # nuolen vihreä alue on 84-151 px; tekstin kirjaimet ovat enintään ~35 px
+ARROW_MIN_SIDE = 10        # palkit ovat 1 px korkeita
+ARROW_MAX_AREA = 300       # isommat vihreät alueet eivät ole kursori
+ARROW_MAX_SIDE = 32
+ARROW_MIN_FILL = 0.3       # nuoli on umpinainen: osuus rajaavasta suorakaiteesta
+ARROW_MIN_OUTLINE = 0.6    # nuolta ympäröivistä pikseleistä näin suuri osa on mustaa reunusta
+
+
+def cursor_green(img):
+    b, g, r = (img[:, :, i].astype(np.int16) for i in range(3))
+    return (b <= 10) & (r <= 10) & (g >= 120)
+
+
+def spell_cursor_parts(template):
+    """Tähtäinkuvasta vihreät pikselit ja niiden musta reunus (molemmat float32-maskeina)."""
+    green = cursor_green(template)
+    outline = cv2.dilate(green.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~green
+    return green.astype(np.float32), outline.astype(np.float32)
+
+
+def spell_cursor(frame, template):
+    """True: kursori on loitsun tähtäin (loitsu valittu). False: kursori on vihreä nuoli (ei loitsua).
+    None: kumpaakaan ei näy (kursori ikkunan ulkopuolella tai muun näköinen), jolloin ei tiedetä."""
+    img = frame[:, :, :3]
+    green = cursor_green(img)
+    if not green.any():
+        return None
+    g = green.astype(np.float32)
+    part, ring = template
+    score = cv2.matchTemplate(g, part, cv2.TM_CCORR) / part.sum() - cv2.matchTemplate(g, ring, cv2.TM_CCORR) / ring.sum()
+    if score.max() >= SPELL_CURSOR_SCORE:
+        return True
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(green.astype(np.uint8), 8)
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        if not ARROW_MIN_AREA <= area <= ARROW_MAX_AREA or min(w, h) < ARROW_MIN_SIDE or max(w, h) > ARROW_MAX_SIDE \
+                or area < ARROW_MIN_FILL * w * h:
+            continue
+        x0, y0 = max(0, x - 2), max(0, y - 2)
+        blob = (labels[y0:y + h + 2, x0:x + w + 2] == i).astype(np.uint8)
+        around = cv2.dilate(blob, np.ones((3, 3), np.uint8)).astype(bool) & ~blob.astype(bool)
+        dark = img[y0:y + h + 2, x0:x + w + 2].max(axis=2) < 40
+        if (dark & around).sum() >= ARROW_MIN_OUTLINE * around.sum():
+            return False
+    return None
+
+
 # --- COMBAT-loki: onko oma hyökkäys käynnissä? -------------------------------
 
 # Oma damage näkyy COMBAT-lokissa vihreänä, mobin damage punaisena. Sävy vaihtelee (esim. (0,255,0)
