@@ -14,6 +14,9 @@ Versions before 1.5.0 were numbered afterwards, from the project's history.
 - "Only when no target" could still switch targets mid-fight when the mob stood on top of the character and hid
   the target marker. If the window's Combat log is selected, the key now also waits until your own hits have
   stopped for 3 seconds.
+- A bandage ("Click character") dropped the target, so the auto target key could pick another mob mid-fight.
+  The program now remembers the mob before the bandage and clicks it again afterwards if its name is still
+  shown; if the mob died, nothing is clicked and the auto target key picks the next one.
 
 ## [1.6.0] - 2026-12-29
 

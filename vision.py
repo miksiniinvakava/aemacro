@@ -444,27 +444,71 @@ def _target_arms():
 TARGET_ARMS = _target_arms()
 
 
-def has_target(frame):
-    """Onko pelissä valittu kohde, eli näkyykö punaisista kulmasulkeista ainakin yksi sakara."""
+TARGET_SIDES = ("top", "left", "bottom", "right")   # TARGET_ARMS-järjestyksessä
+
+
+def target_parts(frame):
+    """Kohdemerkin näkyvät sakarat: {"top"|"left"|"bottom"|"right": (x0, y0, x1, y1)}; tyhjä, jos ei merkkiä."""
     b, g, r = (frame[:, :, i].astype(np.int16) for i in range(3))
     red = ((r >= 120) & (g <= 30) & (b <= 30)).astype(np.float32)
     # Nopea karsinta: sakarassa on vähintään 9 px pitkä punainen vaaka- tai pystyviiva.
     near = cv2.erode(red, np.ones((1, 9), np.uint8)) + cv2.erode(red, np.ones((9, 1), np.uint8))
     ys, xs = np.nonzero(near)
     if not len(xs):
-        return False
+        return {}
     x0, y0 = max(0, xs.min() - 15), max(0, ys.min() - 15)
     x1, y1 = xs.max() + 15, ys.max() + 15
     red = red[y0:y1, x0:x1]
     if min(red.shape) < TARGET_ARM_LENGTH:
-        return False
+        return {}
     white = ((r[y0:y1, x0:x1] > 200) & (g[y0:y1, x0:x1] > 200) & (b[y0:y1, x0:x1] > 200)).astype(np.float32)
-    for red_part, white_part in TARGET_ARMS:
+    parts = {}
+    for side, (red_part, white_part) in zip(TARGET_SIDES, TARGET_ARMS):
         score = np.minimum(cv2.matchTemplate(red, red_part, cv2.TM_CCORR) / red_part.sum(),
                            cv2.matchTemplate(white, white_part, cv2.TM_CCORR) / white_part.sum())
-        if score.max() >= TARGET_ARM_SCORE:
-            return True
-    return False
+        hy, hx = np.nonzero(score >= TARGET_ARM_SCORE)
+        if len(hx):
+            h, w = red_part.shape
+            parts[side] = (x0 + hx.min(), y0 + hy.min(), x0 + hx.max() + w, y0 + hy.max() + h)
+    return parts
+
+
+def target_box(frame):
+    """Kohdemerkin rajaama alue (x0, y0, x1, y1) eli valitun mobin kohta, tai None, jos merkkiä ei näy.
+    Alue lasketaan kaikista näkyvistä sakaroista, joten osittain peitetty merkki antaa pienemmän alueen."""
+    parts = target_parts(frame)
+    if not parts:
+        return None
+    return (min(p[0] for p in parts.values()), min(p[1] for p in parts.values()),
+            max(p[2] for p in parts.values()), max(p[3] for p in parts.values()))
+
+
+def target_point(frame):
+    """Valitun mobin keskikohta (x, y) klikattavaksi tai None. Jos vain merkin ylä- tai alareuna näkyy (hahmo
+    peittää loput), keskikohta arvioidaan leveydestä: merkki on suunnilleen yhtä korkea kuin leveä."""
+    parts = target_parts(frame)
+    if not parts:
+        return None
+    x0, y0 = min(p[0] for p in parts.values()), min(p[1] for p in parts.values())
+    x1, y1 = max(p[2] for p in parts.values()), max(p[3] for p in parts.values())
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    w, h = x1 - x0, y1 - y0
+    if h < w / 2:   # litteä kaistale: vain ylä- tai alakulmat näkyvät (kulmien pystysakarat ovat lyhyitä)
+        if "bottom" in parts and "top" not in parts:
+            cy = y1 - w // 2
+        elif "top" in parts and "bottom" not in parts:
+            cy = y0 + w // 2
+    if w < h / 2:
+        if "right" in parts and "left" not in parts:
+            cx = x1 - h // 2
+        elif "left" in parts and "right" not in parts:
+            cx = x0 + h // 2
+    return int(cx), int(cy)
+
+
+def has_target(frame):
+    """Onko pelissä valittu kohde, eli näkyykö punaisista kulmasulkeista ainakin yksi sakara."""
+    return target_box(frame) is not None
 
 
 # --- Riimupaneeli: maagin riimujen määrät ---------------------------------------

@@ -87,7 +87,9 @@ GUIDE = [
     ("b", "Click character: tick this for bandages and other items you use on yourself. After the key, the program "
           "clicks your character in the middle of the Game Window panel. For bandages, fill in HP below 50 and "
           "Every 12: a bandage is used when HP is under half, and again every 12 seconds until it is over half. "
-          "The Game Window panel and its title must be visible."),
+          "The Game Window panel and its title must be visible. Clicking your character drops your target, so the "
+          "program remembers the mob you were fighting and clicks it again right after, if it's still alive "
+          "(its orange name is still there). If it died, the auto target key picks the next one."),
     ("b", "Only when no target: tick this for the game's auto target key (§ on a Finnish keyboard). The key is "
           "pressed only when no mob has the red target corners, so your target stays on one mob until it dies, "
           "and then the next mob is targeted. Set Every to about 2 seconds. Use it instead of a macro that "

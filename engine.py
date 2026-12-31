@@ -782,6 +782,11 @@ class CharacterSpot:
         return None if frame is None else vision.find_game_view(frame, CharacterSpot.title)
 
 
+RETARGET_WAIT = 0.5     # oman hahmon klikkauksen jälkeen ennen mobin uudelleenvalintaa (s)
+RETARGET_SEARCH = 40    # kuinka kauas (px) mobin nimeä etsitään, jos mobi on liikkunut
+RETARGET_SCORE = 0.8    # muistetun nimen pikseleistä näin suuri osa löytyy -> mobi on yhä elossa
+NAME_ABOVE = 60         # mobin oranssia nimeä haetaan näin korkealta merkin yläreunan yläpuolelta (px)
+NAME_WIDE = 110         # ... ja näin leveältä keskikohdan molemmin puolin
 AFTER_KEY_WAIT = 0.6    # riimun täytön jälkeen ennen loitsun valintanäppäintä (s): peli reagoi ~0,45 s viiveellä
 
 
@@ -799,11 +804,58 @@ def press_key(player, key, stop):
         player.play({"type": "key", "vk": vk, "down": False})
 
 
-def press_timer_key(player, t, stop, find_self=None):
+def mob_name_pixels(img):
+    """Vihamielisen mobin nimen oranssi teksti (BGR 0, 90, 255)."""
+    b, g, r = (img[:, :, i].astype(np.int16) for i in range(3))
+    return (b <= 10) & (np.abs(g - 90) <= 10) & (r >= 245)
+
+
+def remember_target(frame):
+    """Valitun mobin kohta ja sen nimen tekstikuvio, jotta mobi voidaan valita uudelleen, tai None.
+    Nimi ei elä animaation mukana ja katoaa, kun mobi kuolee, joten sillä tunnistetaan, onko mobi yhä elossa."""
+    if frame is None:
+        return None
+    img = frame[:, :, :3]
+    box = vision.target_box(img)
+    point = vision.target_point(img)
+    if box is None or point is None:
+        return None
+    x0, y0 = max(0, point[0] - NAME_WIDE), max(0, box[1] - NAME_ABOVE)
+    names = mob_name_pixels(img[y0:box[1] + 10, x0:point[0] + NAME_WIDE])
+    ys, xs = np.nonzero(names)
+    if len(xs) < 15:
+        return None
+    nx, ny = x0 + xs.min(), y0 + ys.min()
+    return point, (nx, ny), names[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(np.float32)
+
+
+def find_remembered(frame, memory):
+    """Onko muistettu mobi yhä elossa lähellä samaa kohtaa? Palauttaa klikkauskohdan (siirtyneenä yhtä paljon
+    kuin nimi) tai None, jolloin ei klikata: kuolleen mobin nimi on kadonnut, eikä maahan klikata."""
+    if frame is None or memory is None:
+        return None
+    (px, py), (nx, ny), name = memory
+    img = frame[:, :, :3]
+    s = RETARGET_SEARCH
+    x0, y0 = max(0, nx - s), max(0, ny - s)
+    area = mob_name_pixels(img[y0:ny + name.shape[0] + s, x0:nx + name.shape[1] + s]).astype(np.float32)
+    if area.shape[0] < name.shape[0] or area.shape[1] < name.shape[1]:
+        return None
+    score = cv2.matchTemplate(area, name, cv2.TM_CCORR) / name.sum()
+    _, best, _, (bx, by) = cv2.minMaxLoc(score)
+    if best < RETARGET_SCORE:
+        return None
+    return int(px + x0 + bx - nx), int(py + y0 + by - ny)
+
+
+def press_timer_key(player, t, stop, find_self=None, grab=None):
     """Painaa ajastetun näppäimen. click_self: sen jälkeen klikataan omaa hahmoa (esim. side: näppäin ja
-    sitten klikkaus hahmoon). after: sen jälkeen painetaan toinen näppäin (riimun täyttö poistaa aktiivisen
-    loitsun, joten loitsu valitaan uudelleen). Palauttaa virheviestin tai None."""
+    sitten klikkaus hahmoon). Hahmon klikkaus vie kohteen mobilta, joten mobi muistetaan ennen näppäintä ja
+    valitaan klikkaamalla uudelleen, jos se on yhä paikallaan. after: sen jälkeen painetaan toinen näppäin
+    (riimun täyttö poistaa aktiivisen loitsun, joten loitsu valitaan uudelleen). Palauttaa viestin tai None."""
+    grab = grab or (lambda: vision.capture(player.hwnd))
     with mouse_lock(player.hwnd):   # muut työt eivät klikkaa näppäimen ja hahmon klikkauksen väliin
+        memory = remember_target(grab()) if t.get("click_self") else None
         press_key(player, t, stop)
         if t.get("after") and t["after"].get("vk"):
             if stop.wait(AFTER_KEY_WAIT):
@@ -817,6 +869,13 @@ def press_timer_key(player, t, stop, find_self=None):
         if spot is None:
             return "Game Window panel not found - character not clicked"
         click_at(player, spot[0], spot[1], "left", 1, stop)
+        if memory is None or stop.wait(RETARGET_WAIT):
+            return None
+        mob = find_remembered(grab(), memory)
+        if mob is None:
+            return "the mob was gone - not re-targeted"
+        click_at(player, mob[0], mob[1], "left", 1, stop)
+        return "re-targeted the mob"
     return None
 
 
@@ -904,7 +963,8 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None, com
             limited = t.get("hp") or t.get("stamina") or t.get("no_target") or t.get("rune") or t.get("spell_off")
             due[i] = now + t["every"] if limited else max(due[i] + t["every"], now + TIMER_GAP)
             then = f" then {t['after']['name']}" if t.get("after") and t["after"].get("vk") else ""
-            status(f"pressed {t['name']}{then}" + (" and clicked the character" if t.get("click_self") and not problem else "")
+            clicked = t.get("click_self") and (not problem or "mob" in problem)
+            status(f"pressed {t['name']}{then}" + (" and clicked the character" if clicked else "")
                    + (f" at {', '.join(seen)}" if seen else "") + (f" - {problem}" if problem else "")
                    + f" ({presses} presses)")
             continue
