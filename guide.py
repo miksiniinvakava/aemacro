@@ -91,7 +91,9 @@ GUIDE = [
     ("b", "Only when no target: tick this for the game's auto target key (§ on a Finnish keyboard). The key is "
           "pressed only when no mob has the red target corners, so your target stays on one mob until it dies, "
           "and then the next mob is targeted. Set Every to about 2 seconds. Use it instead of a macro that "
-          "presses the target key all the time."),
+          "presses the target key all the time. If the window's Combat log is selected, the key also waits until "
+          "your own hits have stopped for 3 seconds, so the target doesn't change while a mob standing on your "
+          "character hides the red corners."),
     ("b", "Class: choose Mage or Warrior on a game window's row to fill its Timed keys with that class's default "
           "keys. Mage: rune refills Ctrl+F1...Ctrl+F8 for rune slots 1-8. Warrior: heal, stamina, bandage and auto "
           "target keys. To change a default, edit the keys in Timed keys and click Save as Mage default (or "

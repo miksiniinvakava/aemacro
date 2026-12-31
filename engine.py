@@ -693,14 +693,17 @@ RUNE_BELOW = 2          # riimun täyttö: oletusraja, kun paikan riimuja on vä
 MODIFIER_VKS = {"Ctrl": 0x11, "Shift": 0x10, "Alt": 0x12}   # ajastetun näppäimen kanssa pohjassa pidettävät
 NO_TARGET_WAIT = 2.0    # "only when no target": kohdemerkkiä ei ole näkynyt näin pitkään (s) ennen painallusta
                         # (loitsut ja tuli voivat peittää merkin noin sekunnin ajan)
+FIGHT_HOLD = 3.0        # "only when no target": COMBAT-lokiin on tullut oma osuma näin äskettäin (s) -> taistelu
+                        # jatkuu, vaikka mobi seisoisi hahmon päällä ja peittäisi kohdemerkin
 
 
 class BarReader:
     """Lukee ikkunan HP:n (hahmon tai laivan) ja staminan palkeista. Palkit löytyvät kuvakkeistaan itsestään."""
     heart = stamina = rune_label = spell = None
 
-    def __init__(self, hwnd, bars=tuple(BAR_NAMES)):
+    def __init__(self, hwnd, bars=tuple(BAR_NAMES), combat=None):
         self.hwnd = hwnd
+        self.combat = combat    # COMBAT-lokin alue, jos "combat" luetaan
         self.bars = bars    # mitkä palkit luetaan
         self.pos = {}
         self.stamina_at = -math.inf     # milloin staminapalkkia saa taas etsiä
@@ -722,6 +725,8 @@ class BarReader:
             return values
         if "target" in values:
             values["target"] = vision.has_target(frame[:, :, :3])
+        if "combat" in values and self.combat:   # (oma osuma, mobin osuma, rivin tunniste)
+            values["combat"] = vision.combat_last_line(frame, self.combat)
         if "spell" in values:   # True = loitsu valittu, False = nuoli (ei loitsua), None = kursoria ei näy
             values["spell"] = vision.spell_cursor(frame, BarReader.spell)
         if "runes" in values and time.monotonic() >= self.runes_at:
@@ -815,7 +820,7 @@ def press_timer_key(player, t, stop, find_self=None):
     return None
 
 
-def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
+def run_timers(player, timers, stop, status, read_bars=None, find_self=None, combat=None):
     """Painaa pikanäppäimiä (esim. parannus, totemit): timers = [{"vk", "name", "mods", "every", "hp", "stamina",
     "no_target", "rune", "rune_below", "spell_off"}]. rune: riimupaikka 1-8, jonka täyttönäppäin painetaan, kun määrä
     on alle rune_below. spell_off: painetaan vain, kun kursori on vihreä nuoli eli loitsua ei ole valittu.
@@ -833,16 +838,20 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
     rearmed = [False] * len(timers)   # stamina on käynyt rajan yli painalluksen jälkeen
     needs = {**{b: b for b in BAR_NAMES}, "target": "no_target", "runes": "rune", "spell": "spell_off"}
     used = [b for b, key in needs.items() if any(t.get(key) for t in timers)]
+    reads = used + (["combat"] if combat and "target" in used else [])   # taistelu jatkuu -> ei kohteen vaihtoa
     if used and read_bars is None:
-        read_bars = BarReader(player.hwnd, used).read
+        read_bars = BarReader(player.hwnd, reads, combat).read
     if not used:
         status(", ".join(f"{t['name']} every {t['every']:g} s" for t in timers))
     values, read_at, last_press = {}, -math.inf, -math.inf
     target_seen = -math.inf   # milloin kohdemerkki viimeksi näkyi
+    own_hit_at, combat_line = -math.inf, None   # milloin COMBAT-lokiin tuli viimeksi uusi oma osuma
 
     def show(bar):
         if bar == "target":
-            return "target on" if values.get("target") else "no target"
+            if values.get("target"):
+                return "target on"
+            return "fighting" if time.monotonic() - own_hit_at < FIGHT_HOLD else "no target"
         if bar == "spell":
             return {True: "spell ready", False: "spell off"}.get(values.get("spell"), "cursor not seen")
         if bar == "runes":
@@ -861,6 +870,11 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
             values, read_at = read_bars(), now
             if values.get("target"):
                 target_seen = now
+            own, _, line = values.get("combat") or (False, False, None)
+            if line is not None:
+                if combat_line is not None and line != combat_line and own:
+                    own_hit_at = now
+                combat_line = line
             # Stamina: kun se laskee rajan alle uudelleen (käytyään selvästi yli), näppäin painetaan heti,
             # vaikka edellisestä painalluksesta ei olisi kulunut every sekuntia. Rajan alla pysyessä every.
             stamina = values.get("stamina")
@@ -871,7 +885,8 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None):
                     elif rearmed[i] and stamina < t["stamina"]:
                         due[i] = min(due[i], now)
             status(", ".join(show(b) for b in used) + f" ({presses} presses)")
-        no_target = values.get("target") is False and now - target_seen >= NO_TARGET_WAIT
+        no_target = (values.get("target") is False and now - target_seen >= NO_TARGET_WAIT
+                     and now - own_hit_at >= FIGHT_HOLD)
         ready = [i for i, t in enumerate(timers)
                  if due[i] <= now and bar_low(t, values) and (no_target or not t.get("no_target"))
                  and (values.get("spell") is False or not t.get("spell_off"))]

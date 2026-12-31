@@ -1618,7 +1618,8 @@ class App:
             self.start_job(h, g["job"], run_mining, (BackgroundPlayer(h), cfg, stop, self.job_status(h, g["job"])))
         if spec["timers"]:
             self.start_job(h, "Keys", run_timers,
-                           (BackgroundPlayer(h), spec["timers"], stop, self.job_status(h, "Keys")))
+                           (BackgroundPlayer(h), spec["timers"], stop, self.job_status(h, "Keys"), None, None,
+                            self.combat_regions.get(h)))
         if spec["loop"]:
             pause = engine.to_float(self.settings.get("loop_pause"), 1.0)
             self.start_job(h, "Macro", run_macro,

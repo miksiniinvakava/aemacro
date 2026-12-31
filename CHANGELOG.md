@@ -10,6 +10,11 @@ Versions before 1.5.0 were numbered afterwards, from the project's history.
   (no spell selected), so the attack spell stays selected. Nothing is pressed while the spell crosshair shows or
   the cursor isn't visible.
 
+### Fixed
+- "Only when no target" could still switch targets mid-fight when the mob stood on top of the character and hid
+  the target marker. If the window's Combat log is selected, the key now also waits until your own hits have
+  stopped for 3 seconds.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added
