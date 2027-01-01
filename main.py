@@ -919,8 +919,8 @@ class App:
                       "seconds until it is filled. The rune panel must be open.\n"
                       "Spell key (below the keys): your attack spell's hotkey. It is pressed right after every other "
                       "key here (rune refills\nand potions drop the spell), and every 2 s whenever the cursor isn't the "
-                      "spell crosshair and HP isn't under the healing limit.\nWith the crosshair ready, your target "
-                      "mob is clicked to cast the spell on it (at most once a second).\n"
+                      "spell crosshair and HP isn't under the healing limit.\nWhile a mob is targeted, the spell key is "
+                      "pressed and the mob clicked about every 0.4 s (spell spam).\n"
                       "Healing spell: its hotkey is pressed and your character clicked when HP is under the limit, then "
                       "the attack spell is selected again.\n" if mage else "")
                    + "If several limits are filled in, the key is pressed when any one is low.",
