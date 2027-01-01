@@ -1095,7 +1095,7 @@ class App:
         after["btn"].pack(side="left", padx=8)
         button(spell, "Clear", clear_after, font=BODY_FONT).pack(side="left")
         label(spell, "attack spell: pressed after every key above and when the cursor isn't the crosshair; "
-                     "cast on your target by clicking it", fg=MUTED, font=SMALL_FONT).pack(side="left", padx=8)
+                     "spammed on your target while it's alive", fg=MUTED, font=SMALL_FONT).pack(side="left", padx=8)
 
         def clear_heal():
             heal["key"] = None

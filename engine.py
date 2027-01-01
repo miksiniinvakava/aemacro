@@ -888,7 +888,8 @@ def click_self_and_retarget(player, stop, find_self, grab, memory):
 
 
 SPELL_EVERY = 2.0   # loitsunäppäin painetaan enintään näin usein, kun tähtäintä ei näy
-CAST_EVERY = 1.0    # loitsu klikataan valittuun mobiin enintään näin usein (s)
+CAST_EVERY = 0.4    # loitsua spämmätään valittuun mobiin näin usein (s), niin kauan kuin mobi on valittuna
+CAST_KEY_WAIT = 0.08  # loitsunäppäimen ja mobin klikkauksen väli (s)
 
 
 def spell_key_of(timers):
@@ -914,7 +915,13 @@ def with_spell_key(timers, key):
     return [dict(t, after=dict(key)) for t in rest] + [spell]
 
 
-def run_timers(player, timers, stop, status, read_bars=None, find_self=None, combat=None):
+def target_now(hwnd):
+    """Valitun mobin klikkauskohta tuoreesta kuvasta tai None."""
+    frame = vision.capture(hwnd)
+    return vision.target_point(frame[:, :, :3]) if frame is not None else None
+
+
+def run_timers(player, timers, stop, status, read_bars=None, find_self=None, combat=None, find_target=None):
     """Painaa pikanäppäimiä (esim. parannus, totemit): timers = [{"vk", "name", "mods", "every", "hp", "stamina",
     "no_target", "rune", "rune_below", "spell_off"}]. rune: riimupaikka 1-8, jonka täyttönäppäin painetaan, kun määrä
     on alle rune_below. spell_off (loitsunäppäin, katso with_spell_key): painetaan, kun kursori ei ole loitsun
@@ -993,7 +1000,8 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None, com
         ready = [i for i, t in enumerate(timers)
                  if due[i] <= now and bar_low(t, values) and (no_target or not t.get("no_target"))
                  and (values.get("spell") is not True or not t.get("spell_off"))
-                 and not (t.get("hp_above") and values.get("hp") is not None and values["hp"] < t["hp_above"])]
+                 and not (t.get("hp_above") and values.get("hp") is not None and values["hp"] < t["hp_above"])
+                 and not (t.get("spell_off") and caster and values.get("target_at"))]   # loitsuspämmi hoitaa
         if ready and now - last_press >= TIMER_GAP:
             i = min(ready, key=due.__getitem__)
             t = timers[i]
@@ -1018,20 +1026,30 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None, com
                    + f" ({presses} presses)")
             continue
         hp = values.get("hp")
-        if caster and values.get("spell") is True and values.get("target_at") and now - last_cast >= CAST_EVERY \
-                and now - last_press >= TIMER_GAP \
+        # Maagi: niin kauan kuin mobi on valittuna, loitsu valitaan ja klikataan mobiin yhä uudelleen (spämmi).
+        # Kohta luetaan tuoreesta kuvasta joka kerta, koska mobi liikkuu.
+        if caster and values.get("target_at") and now - last_cast >= CAST_EVERY and now - last_press >= TIMER_GAP \
                 and not (caster.get("hp_above") and hp is not None and hp < caster["hp_above"]):
-            x, y = values["target_at"]
-            click_at(player, int(x), int(y), "left", 1, stop)
+            last_cast = now   # tahti lasketaan alusta: kuvan luku (~0.2 s) ei hidasta spämmiä
+            point = (find_target or (lambda: target_now(player.hwnd)))()
+            if point is None:   # mobi kuoli tai valinta katosi
+                values["target_at"] = None
+                continue
+            with mouse_lock(player.hwnd):
+                press_key(player, caster, stop)
+                if stop.wait(CAST_KEY_WAIT):
+                    break
+                click_at(player, int(point[0]), int(point[1]), "left", 1, stop)
             casts += 1
-            last_cast = last_press = time.monotonic()
-            status(f"cast the spell on the target ({casts} casts, {presses} presses)")
+            status(f"casting on the target ({casts} casts, {presses} presses)")
             continue
         # Seuraava tapahtuma: palkkien luku tai seuraava erääntyvä näppäin.
         wake = [last_press + TIMER_GAP] if ready else []
         wake += [d for d in due if d > now]
         if used:
             wake.append(read_at + BAR_POLL)
+        if caster and values.get("target_at"):   # seuraava loitsu heti vuorossa, ei vasta seuraavalla luvulla
+            wake += [w for w in (last_cast + CAST_EVERY, last_press + TIMER_GAP) if w > now]
         stop.wait(max(0.02, min(wake) - time.monotonic()) if wake else BAR_POLL)
     return presses
 

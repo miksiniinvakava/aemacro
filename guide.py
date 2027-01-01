@@ -116,8 +116,8 @@ GUIDE = [
           "Spell key and press your attack spell's hotkey. It is then pressed about half a second after every other "
           "timed key, and every 2 seconds whenever the cursor in that game window isn't the spell crosshair (green "
           "arrow, or the cursor is outside the game area). The Timed keys window shows what it sees under Cursor "
-          "of this window now. When the spell is selected (crosshair) and a mob is targeted (red corners), the "
-          "program clicks that mob to cast the spell on it, at most once a second. Clear removes it."),
+          "of this window now. While a mob is targeted (red corners), the program keeps casting: it presses the "
+          "spell key and clicks the mob about every 0.4 seconds until the mob dies. Clear removes it."),
     ("b", "Healing spell (mages): click the button next to Healing spell, press your healing spell's hotkey and "
           "fill in when HP below (for example 60). When HP is under it, the healing spell is selected, your "
           "character is clicked to cast it, your target mob is clicked again if it's still alive, and then the "
