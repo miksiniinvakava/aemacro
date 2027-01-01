@@ -96,6 +96,9 @@ GUIDE = [
           "presses the target key all the time. If the window's Combat log is selected, the key also waits until "
           "your own hits have stopped for 3 seconds, so the target doesn't change while a mob standing on your "
           "character hides the red corners."),
+    ("b", "On/off: the tick box in front of each window's name turns that window on or off. Untick it to stop "
+          "everything in that window (mob detection, timed keys, macro, follow, gathering) while the other "
+          "windows keep running; tick it again to start them. The choice is saved."),
     ("b", "Class: choose Mage or Warrior on a game window's row to fill its Timed keys with that class's default "
           "keys. Mage: rune refills Ctrl+F1...Ctrl+F8 for rune slots 1-8. Warrior: heal, stamina, bandage and auto "
           "target keys. To change a default, edit the keys in Timed keys and click Save as Mage default (or "

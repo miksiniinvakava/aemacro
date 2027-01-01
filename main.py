@@ -51,7 +51,7 @@ CHOPPING = "♣ Lumberjacking"
 LEGACY_GATHER = {"⛏ Mine rock": MINING, "♣ Chop trees": CHOPPING}
 WHEN = ("Continuously", "When mob found", "When attacked")
 ROLES = ("Independent", "Leader", "Follower")
-ROW_KEYS = ("mob", "macro", "when", "role", "follow", "gather", "char")  # ikkunan rivin valinnat
+ROW_KEYS = ("mob", "macro", "when", "role", "follow", "gather", "char", "on")  # ikkunan rivin valinnat
 # Hahmoluokka: valinta asettaa ikkunan ajastetuiksi näppäimiksi luokan oletukset (settings["class_keys"]).
 CLASSES = ("Mage", "Warrior")
 # Maagin oletus: riimupaikkojen 1-8 täyttö Ctrl+F1...Ctrl+F8 (F1 = vk 112).
@@ -760,10 +760,13 @@ class App:
                    "follow": tk.BooleanVar(value=bool(saved.get("follow"))),
                    "gather": tk.StringVar(value=saved.get("gather") or NO_TASK),
                    "char": tk.StringVar(value=saved.get("char") or NO_TASK),
+                   "on": tk.BooleanVar(value=saved.get("on", True) is not False),   # pois: ikkunassa ei ajeta mitään
                    "status": tk.StringVar(value=self.part_text(h))}
             self.rows[h] = row
             r = 1 + 2 * i
-            label(self.win_body, f"⛨ {self.window_label(h)}", font=BOLD_FONT).grid(row=r, column=0, sticky="w", padx=4)
+            on_cb = checkbox(self.win_body, self.window_label(h), row["on"])
+            on_cb.config(font=BOLD_FONT)
+            on_cb.grid(row=r, column=0, sticky="w", padx=4)
             button(self.win_body, "Show", lambda h=h: self.show_window(h), font=BODY_FONT).grid(
                 row=r, column=1, padx=4, pady=(4, 0))
             mob_cb = combobox(self.win_body, row["mob"], width=18)
@@ -786,7 +789,9 @@ class App:
                 row=r + 1, column=2, columnspan=8, sticky="ew", padx=4)
             # Sama ikkuna Gathering-välilehdellä.
             gb = self.gather_body
-            label(gb, f"⛨ {self.window_label(h)}", font=BOLD_FONT).grid(row=r, column=0, sticky="w", padx=4)
+            on_cb = checkbox(gb, self.window_label(h), row["on"])
+            on_cb.config(font=BOLD_FONT)
+            on_cb.grid(row=r, column=0, sticky="w", padx=4)
             button(gb, "Show", lambda h=h: self.show_window(h), font=BODY_FONT).grid(row=r, column=1, padx=4,
                                                                                     pady=(4, 0))
             combobox(gb, row["gather"], (NO_TASK,) + tuple(GATHER), width=18).grid(row=r, column=2, padx=4,
@@ -1531,6 +1536,8 @@ class App:
         row = self.rows.get(h)
         if not row or not user32.IsWindow(h):
             return None, None
+        if not row["on"].get():   # ikkuna otettu pois päältä rivin rastista
+            return None, None
         mob, macro, when, role = (row[k].get() for k in ("mob", "macro", "when", "role"))
         label_ = self.window_label(h)
         events = None
@@ -1583,7 +1590,7 @@ class App:
     def current_leader(self):
         """Ensimmäinen ikkuna, jonka rooli on Leader ja jolle on valittu mobi."""
         return next((h for h in self.game_windows if h in self.rows and self.rows[h]["role"].get() == ROLES[1]
-                     and self.rows[h]["mob"].get() != NO_TASK), None)
+                     and self.rows[h]["mob"].get() != NO_TASK and self.rows[h]["on"].get()), None)
 
     def toggle_run(self):
         if self.running > 0:
@@ -1603,6 +1610,9 @@ class App:
                 return
             if spec:
                 specs[h] = spec
+        if not specs and self.rows and not any(r["on"].get() for r in self.rows.values()):
+            self.set_status("All windows are turned off. Tick a window's name to turn it on.")
+            return
         if not specs:
             self.set_status("Choose a mob, a macro, Follow, timed keys (Control tab) or gathering (Gathering tab) "
                             "for at least one game window.")
@@ -1617,6 +1627,9 @@ class App:
         self.shared = SharedTarget()
         for h, spec in specs.items():
             self.start_window(h, spec)
+        for h, row in self.rows.items():
+            if not row["on"].get():
+                self.set_part(h, "Window", "off - tick the window's name to turn it back on")
         self.set_run_text("■  STOP  (Ctrl+F10)")
         followers = self.leader and any(s["targets"] and s["role"] == ROLES[2] for s in specs.values())
         self.set_status(f"To battle in {len(specs)} windows! Changes on a window's row apply right away."
@@ -1694,7 +1707,9 @@ class App:
         pending = self.pending_changes.pop(h, None)
         if pending:
             self.root.after_cancel(pending)
-        self.pending_changes[h] = self.root.after(400, self.apply_row_change, h, key == "role")
+        # Rooli tai johtajan/seuraajan päälle-rasti vaikuttaa yhteiseen kohteeseen: kaikki ikkunat uudelleen.
+        everyone = key == "role" or (key == "on" and self.rows[h]["role"].get() != ROLES[0])
+        self.pending_changes[h] = self.root.after(400, self.apply_row_change, h, everyone)
 
     def apply_row_change(self, h, all_windows):
         self.pending_changes.pop(h, None)
@@ -1716,7 +1731,10 @@ class App:
 
     def restart_window(self, h):
         spec, error = self.window_spec(h)
-        if error:
+        if h in self.rows and not self.rows[h]["on"].get():
+            self.parts[h] = {}
+            self.set_part(h, "Window", "off - tick the window's name to turn it back on")
+        elif error:
             self.set_part(h, "Setup", error)
             self.set_status(error)
         elif spec:
