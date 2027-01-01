@@ -895,6 +895,8 @@ class App:
         win.resizable(False, False)
         rows = []  # [{"key": {"vk", "name"} tai None, "every": StringVar, "hp": StringVar, "stamina": StringVar,
                    #   "click": BooleanVar, "no_target": BooleanVar, "btn": Button}]
+        char = self.rows[hwnd]["char"].get() if hwnd in self.rows else NO_TASK
+        mage = char != "Warrior"   # soturilla ei riimuja eikä loitsuja
 
         label(win, f"{name}: keys pressed automatically, e.g. heal or totems on the hotbar.",
               fg=GOLD, font=BOLD_FONT).pack(anchor="w")
@@ -904,18 +906,20 @@ class App:
                    "under it, and every N seconds while it stays under.\n"
                    "Click character: after the key, your character is clicked (for bandages: HP below 50, every 12).\n"
                    "Only when no target: pressed only when no mob is targeted (red corners), e.g. the auto target key.\n"
-                   "Spell key (mages, below the keys): your attack spell's hotkey. It is pressed right after every "
-                   "other key here (rune refills\nand potions drop the spell), and every 2 s whenever the cursor isn't "
-                   "the spell crosshair.\n"
-                   "Rune slot (mages): 1-4 = top row of the rune panel, 5-8 = bottom row. The key (e.g. Ctrl+F1) is pressed "
-                   "when that\nslot has fewer runes than Runes below (default 2) or is empty, and every N seconds until "
-                   "it is filled.\nThe rune panel must be open. If several limits are filled in, the key is pressed when "
-                   "any one is low.",
+                   + ("Rune slot (mages): 1-4 = top row of the rune panel, 5-8 = bottom row. The key (e.g. Ctrl+F1) is "
+                      "pressed when that\nslot has fewer runes than Runes below (default 2) or is empty, and every N "
+                      "seconds until it is filled. The rune panel must be open.\n"
+                      "Spell key (below the keys): your attack spell's hotkey. It is pressed right after every other "
+                      "key here (rune refills\nand potions drop the spell), and every 2 s whenever the cursor isn't the "
+                      "spell crosshair and HP isn't under the healing limit.\n"
+                      "Healing spell: its hotkey is pressed and your character clicked when HP is under the limit, then "
+                      "the attack spell is selected again.\n" if mage else "")
+                   + "If several limits are filled in, the key is pressed when any one is low.",
               fg=MUTED, font=SMALL_FONT, justify="left").pack(anchor="w")
         bar_text = tk.StringVar()
         label(win, textvariable=bar_text, fg=GOLD, font=SMALL_FONT, justify="left").pack(
             anchor="w", pady=(2, 6))
-        reader = engine.BarReader(hwnd, (*engine.BAR_NAMES, "runes", "spell"))
+        reader = engine.BarReader(hwnd, (*engine.BAR_NAMES, "runes", "spell") if mage else engine.BAR_NAMES)
 
         def show_bars():
             if not win.winfo_exists():
@@ -926,12 +930,12 @@ class App:
                          + (f"{hp:.0f}%" if hp is not None else "not found - the heart and its red bar must be visible")
                          + "\nStamina of this window now: "
                          + (f"{stamina:.0f}%" if stamina is not None else "no bar (the purple bar shows only on land)")
-                         + "\nRunes of this window now: "
+                         + ("" if not mage else "\nRunes of this window now: "
                          + ("  ".join(f"{i}: {'?' if v is None else v}" for i, v in enumerate(runes, 1)) if runes
                             else "rune panel not found (open it on a mage)")
                          + "\nCursor of this window now: "
                          + {True: "spell selected (crosshair)", False: "no spell (green arrow)"}.get(
-                             spell, "not seen (move the mouse over the game window)"))
+                             spell, "not seen (move the mouse over the game window)")))
             win.after(1000, show_bars)
         show_bars()
         body = tk.Frame(win, bg=PANEL)
@@ -970,8 +974,9 @@ class App:
                 label(body, "Stamina below (%)", fg=GOLD, font=BOLD_FONT).grid(row=0, column=3, sticky="w", padx=4)
                 label(body, "Click character", fg=GOLD, font=BOLD_FONT).grid(row=0, column=4, sticky="w", padx=4)
                 label(body, "Only when no target", fg=GOLD, font=BOLD_FONT).grid(row=0, column=5, sticky="w", padx=4)
-                label(body, "Rune slot", fg=GOLD, font=BOLD_FONT).grid(row=0, column=6, sticky="w", padx=4)
-                label(body, "Runes below", fg=GOLD, font=BOLD_FONT).grid(row=0, column=7, sticky="w", padx=4)
+                if mage:
+                    label(body, "Rune slot", fg=GOLD, font=BOLD_FONT).grid(row=0, column=6, sticky="w", padx=4)
+                    label(body, "Runes below", fg=GOLD, font=BOLD_FONT).grid(row=0, column=7, sticky="w", padx=4)
             else:
                 label(body, "No timed keys yet. Click + Key.", fg=MUTED).grid(row=0, column=0, sticky="w")
             for i, item in enumerate(rows, start=1):
@@ -985,10 +990,11 @@ class App:
                 entry(body, item["stamina"]).grid(row=i, column=3, padx=4, pady=2, sticky="w")
                 checkbox(body, "", item["click"]).grid(row=i, column=4, padx=4, pady=2)
                 checkbox(body, "", item["no_target"]).grid(row=i, column=5, padx=4, pady=2)
-                entry(body, item["rune"], width=6).grid(row=i, column=6, padx=4, pady=2, sticky="w")
-                entry(body, item["rune_below"], width=6).grid(row=i, column=7, padx=4, pady=2, sticky="w")
+                if mage:
+                    entry(body, item["rune"], width=6).grid(row=i, column=6, padx=4, pady=2, sticky="w")
+                    entry(body, item["rune_below"], width=6).grid(row=i, column=7, padx=4, pady=2, sticky="w")
                 button(body, "Remove", lambda it=item: remove(it), font=BODY_FONT).grid(
-                    row=i, column=8, padx=4, pady=2)
+                    row=i, column=8 if mage else 6, padx=4, pady=2)
 
         def add(key=None, every=30, hp=None, stamina=None, click=False, no_target=False, rune=None, rune_below=None):
             rows.append({"key": key, "every": tk.StringVar(value=f"{every:g}" if isinstance(every, float)
@@ -1005,7 +1011,14 @@ class App:
             draw()
             capture(rows[-1])
 
-        for t in engine.with_spell_key(self.timer_keys.get(hwnd) or [], None):   # ilman loitsunäppäimen riviä
+        saved = engine.with_spell_key(self.timer_keys.get(hwnd) or [], None)   # ilman loitsunäppäimen riviä
+        old_heal = next((t for t in saved if t.get("heal_spell")), None)
+        heal = {"key": {k: old_heal[k] for k in ("vk", "name", "mods") if k in old_heal} if old_heal else None,
+                "btn": None, "hp": tk.StringVar(value=f"{old_heal['hp']:g}" if old_heal else "60"),
+                "every": tk.StringVar(value=f"{old_heal.get('every', 3):g}" if old_heal else "3")}
+        for t in saved:
+            if t.get("heal_spell"):
+                continue
             key = {k: t[k] for k in ("vk", "name", "mods") if k in t}
             add(key, t.get("every", 30), t.get("hp"), t.get("stamina"), t.get("click_self"), t.get("no_target"),
                 t.get("rune"), t.get("rune_below"))
@@ -1031,7 +1044,12 @@ class App:
                         if limit > 0:
                             timer[bar] = min(100.0, limit)
                     timers.append(timer)
-            return engine.with_spell_key(timers, after["key"])
+            hp = engine.to_float(heal["hp"].get().replace("%", "").strip(), 0)
+            if mage and heal["key"] and hp > 0:
+                every = max(engine.TIMER_MIN_EVERY, engine.to_float(heal["every"].get(), 3) or 3)
+                timers.append({**heal["key"], "every": every, "hp": min(100.0, hp), "click_self": True,
+                               "heal_spell": True})
+            return engine.with_spell_key(timers, after["key"] if mage else None)
 
         def save():
             timers = collect()
@@ -1060,19 +1078,37 @@ class App:
             after["btn"].config(text="none")
 
         spell = tk.Frame(win, bg=PANEL)
-        spell.pack(fill="x", pady=(8, 0))
+        if mage:
+            spell.pack(fill="x", pady=(8, 0))
         label(spell, "Spell key (mages):", font=BODY_FONT).pack(side="left")
         after["btn"] = button(spell, after["key"]["name"] if after["key"] else "none", None, font=BODY_FONT, width=14)
         after["btn"].config(command=lambda: capture(after))
         after["btn"].pack(side="left", padx=8)
         button(spell, "Clear", clear_after, font=BODY_FONT).pack(side="left")
-        label(spell, "pressed after every key above, and every 2 s while the cursor isn't the spell crosshair",
-              fg=MUTED, font=SMALL_FONT).pack(side="left", padx=8)
+        label(spell, "attack spell: pressed after every key above, and every 2 s while the cursor isn't the spell "
+                     "crosshair", fg=MUTED, font=SMALL_FONT).pack(side="left", padx=8)
+
+        def clear_heal():
+            heal["key"] = None
+            heal["btn"].config(text="none")
+
+        healing = tk.Frame(win, bg=PANEL)
+        if mage:
+            healing.pack(fill="x", pady=(6, 0))
+        label(healing, "Healing spell:", font=BODY_FONT).pack(side="left")
+        heal["btn"] = button(healing, heal["key"]["name"] if heal["key"] else "none", None, font=BODY_FONT, width=14)
+        heal["btn"].config(command=lambda: capture(heal))
+        heal["btn"].pack(side="left", padx=8)
+        button(healing, "Clear", clear_heal, font=BODY_FONT).pack(side="left")
+        label(healing, "when HP below (%)", font=BODY_FONT).pack(side="left", padx=(12, 4))
+        entry(healing, heal["hp"], width=5).pack(side="left")
+        label(healing, "every (s)", font=BODY_FONT).pack(side="left", padx=(12, 4))
+        entry(healing, heal["every"], width=5).pack(side="left")
+        label(healing, "cast on your character", fg=MUTED, font=SMALL_FONT).pack(side="left", padx=8)
 
         bar = tk.Frame(win, bg=PANEL)
         bar.pack(fill="x", pady=(8, 0))
         button(bar, "+ Key", add_new, font=BODY_FONT).pack(side="left")
-        char = self.rows[hwnd]["char"].get() if hwnd in self.rows else NO_TASK
         if char in CLASSES:
             button(bar, f"Save as {char} default", save_default, font=BODY_FONT).pack(side="left", padx=8)
         button(bar, "Save", save, primary=True).pack(side="right")

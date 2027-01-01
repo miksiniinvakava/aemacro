@@ -9,6 +9,11 @@ Versions before 1.5.0 were numbered afterwards, from the project's history.
 - Spell key for mages in Timed keys (replaces "After a rune refill, press"): your attack spell's hotkey is pressed
   right after every other timed key (rune refills and potions drop the spell), and every 2 s whenever the cursor
   isn't the spell crosshair. Older "after" keys are used as the spell key automatically.
+- Healing spell for mages in Timed keys: below the HP limit the healing spell is cast on your character, then the
+  attack spell is selected again; above the limit the attack spell is kept selected.
+
+### Changed
+- Warrior windows no longer show the rune columns or the spell settings in Timed keys.
 
 ### Fixed
 - "Only when no target" could still switch targets mid-fight when the mob stood on top of the character and hid

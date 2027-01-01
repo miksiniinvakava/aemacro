@@ -849,34 +849,39 @@ def find_remembered(frame, memory):
 
 
 def press_timer_key(player, t, stop, find_self=None, grab=None):
-    """Painaa ajastetun näppäimen. click_self: sen jälkeen klikataan omaa hahmoa (esim. side: näppäin ja
-    sitten klikkaus hahmoon). Hahmon klikkaus vie kohteen mobilta, joten mobi muistetaan ennen näppäintä ja
-    valitaan klikkaamalla uudelleen, jos se on yhä paikallaan. after: sen jälkeen painetaan toinen näppäin
-    (riimun täyttö poistaa aktiivisen loitsun, joten loitsu valitaan uudelleen). Palauttaa viestin tai None."""
+    """Painaa ajastetun näppäimen. click_self: sen jälkeen klikataan omaa hahmoa (side tai parannusloitsu
+    hahmoon). Hahmon klikkaus vie kohteen mobilta, joten mobi muistetaan ennen näppäintä ja valitaan
+    klikkaamalla uudelleen, jos se on yhä paikallaan. after: lopuksi painetaan toinen näppäin (hyökkäysloitsu
+    valitaan uudelleen riimun täytön, juoman tai parannuksen jälkeen; vasta klikkausten jälkeen, ettei
+    hyökkäystä loitsita omaan hahmoon). Palauttaa viestin tai None."""
     grab = grab or (lambda: vision.capture(player.hwnd))
     with mouse_lock(player.hwnd):   # muut työt eivät klikkaa näppäimen ja hahmon klikkauksen väliin
         memory = remember_target(grab()) if t.get("click_self") else None
         press_key(player, t, stop)
+        message = None
+        if t.get("click_self"):
+            if stop.wait(SELF_CLICK_WAIT):
+                return None
+            message = click_self_and_retarget(player, stop, find_self, grab, memory)
         if t.get("after") and t["after"].get("vk"):
             if stop.wait(AFTER_KEY_WAIT):
-                return None
+                return message
             press_key(player, t["after"], stop)
-        if not t.get("click_self"):
-            return None
-        if stop.wait(SELF_CLICK_WAIT):
-            return None
-        spot = (find_self or CharacterSpot(player.hwnd).find)()
-        if spot is None:
-            return "Game Window panel not found - character not clicked"
-        click_at(player, spot[0], spot[1], "left", 1, stop)
-        if memory is None or stop.wait(RETARGET_WAIT):
-            return None
-        mob = find_remembered(grab(), memory)
-        if mob is None:
-            return "the mob was gone - not re-targeted"
-        click_at(player, mob[0], mob[1], "left", 1, stop)
-        return "re-targeted the mob"
-    return None
+        return message
+
+
+def click_self_and_retarget(player, stop, find_self, grab, memory):
+    spot = (find_self or CharacterSpot(player.hwnd).find)()
+    if spot is None:
+        return "Game Window panel not found - character not clicked"
+    click_at(player, spot[0], spot[1], "left", 1, stop)
+    if memory is None or stop.wait(RETARGET_WAIT):
+        return None
+    mob = find_remembered(grab(), memory)
+    if mob is None:
+        return "the mob was gone - not re-targeted"
+    click_at(player, mob[0], mob[1], "left", 1, stop)
+    return "re-targeted the mob"
 
 
 SPELL_EVERY = 2.0   # loitsunäppäin painetaan enintään näin usein, kun tähtäintä ei näy
@@ -898,14 +903,19 @@ def with_spell_key(timers, key):
             if not (t.get("spell_key") or t.get("spell_off"))]
     if not key or not key.get("vk"):
         return rest
-    return [dict(t, after=dict(key)) for t in rest] + [dict(key, every=SPELL_EVERY, spell_off=True, spell_key=True)]
+    spell = dict(key, every=SPELL_EVERY, spell_off=True, spell_key=True)
+    heal = next((t for t in rest if t.get("heal_spell") and t.get("hp")), None)
+    if heal:   # HP alle parannusrajan: parannetaan eikä valita hyökkäysloitsua
+        spell["hp_above"] = heal["hp"]
+    return [dict(t, after=dict(key)) for t in rest] + [spell]
 
 
 def run_timers(player, timers, stop, status, read_bars=None, find_self=None, combat=None):
     """Painaa pikanäppäimiä (esim. parannus, totemit): timers = [{"vk", "name", "mods", "every", "hp", "stamina",
     "no_target", "rune", "rune_below", "spell_off"}]. rune: riimupaikka 1-8, jonka täyttönäppäin painetaan, kun määrä
     on alle rune_below. spell_off (loitsunäppäin, katso with_spell_key): painetaan, kun kursori ei ole loitsun
-    tähtäin (nuoli tai kursoria ei näy).
+    tähtäin (nuoli tai kursoria ei näy), mutta ei HP:n ollessa alle hp_above (parannusloitsun raja).
+    heal_spell: parannusloitsu (hp-raja + click_self), jonka jälkeen hyökkäysloitsu valitaan uudelleen.
     Ilman rajaa näppäin painetaan heti alussa ja sitten every sekunnin välein. Jos hp tai stamina on annettu,
     näppäin painetaan vain, kun palkki on alle rajan (%), ja enintään every sekunnin välein (juoman
     odotusaika). Palkin puuttuminen: katso bar_low. no_target: painetaan vain, kun pelissä ei ole valittua
@@ -972,7 +982,8 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None, com
                      and now - own_hit_at >= FIGHT_HOLD)
         ready = [i for i, t in enumerate(timers)
                  if due[i] <= now and bar_low(t, values) and (no_target or not t.get("no_target"))
-                 and (values.get("spell") is not True or not t.get("spell_off"))]
+                 and (values.get("spell") is not True or not t.get("spell_off"))
+                 and not (t.get("hp_above") and values.get("hp") is not None and values["hp"] < t["hp_above"])]
         if ready and now - last_press >= TIMER_GAP:
             i = min(ready, key=due.__getitem__)
             t = timers[i]

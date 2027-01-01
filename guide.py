@@ -110,6 +110,11 @@ GUIDE = [
           "timed key, and every 2 seconds whenever the cursor in that game window isn't the spell crosshair (green "
           "arrow, or the cursor is outside the game area). The Timed keys window shows what it sees under Cursor "
           "of this window now. Clear removes it."),
+    ("b", "Healing spell (mages): click the button next to Healing spell, press your healing spell's hotkey and "
+          "fill in when HP below (for example 60). When HP is under it, the healing spell is selected, your "
+          "character is clicked to cast it, your target mob is clicked again if it's still alive, and then the "
+          "attack spell (Spell key) is selected again. While HP stays under the limit, the attack spell isn't "
+          "selected between heals. On Warrior windows the rune and spell settings are hidden."),
     ("b", "Timed keys work alone or together with Mob, Macro, Follow and gathering. They keep going while you move "
           "the character yourself. You can change them while the program is running."),
 
