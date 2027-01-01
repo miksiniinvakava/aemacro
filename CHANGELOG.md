@@ -3,7 +3,7 @@
 All notable changes to AeMacroFriend. Dates are when the change was made.
 Versions before 1.5.0 were numbered afterwards, from the project's history.
 
-## [Unreleased]
+## [1.7.0] - 2027-01-01
 
 ### Added
 - Spell key for mages in Timed keys (replaces "After a rune refill, press"): your attack spell's hotkey is pressed
