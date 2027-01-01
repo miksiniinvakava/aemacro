@@ -12,6 +12,8 @@ Versions before 1.5.0 were numbered afterwards, from the project's history.
 - Healing spell for mages in Timed keys: below the HP limit the healing spell is cast on your character, then the
   attack spell is selected again; above the limit the attack spell is kept selected.
 
+- "Stay on target" for mob hunting: the program clicks a mob only when nothing is targeted, stays on it until it
+  dies (target marker gone for 2 s, no new own hits), then clicks the next mob. No auto target key needed.
 - On/off tick box in front of each window's name: untick it to stop everything in that window (mob detection,
   timed keys, macro, follow, gathering) while the others keep running; tick it to start it again.
 

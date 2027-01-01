@@ -96,6 +96,10 @@ GUIDE = [
           "presses the target key all the time. If the window's Combat log is selected, the key also waits until "
           "your own hits have stopped for 3 seconds, so the target doesn't change while a mob standing on your "
           "character hides the red corners."),
+    ("b", "Stay on target: tick this next to Mob to fight one mob at a time. While a mob has the red target corners "
+          "(or your hits are still coming in the Combat log), the program doesn't click anything. When the corners "
+          "have been gone for 2 seconds (the mob died), it clicks the next mob from your list. You don't need a "
+          "timed auto target key with this."),
     ("b", "On/off: the tick box in front of each window's name turns that window on or off. Untick it to stop "
           "everything in that window (mob detection, timed keys, macro, follow, gathering) while the other "
           "windows keep running; tick it again to start them. The choice is saved."),

@@ -561,6 +561,7 @@ def hunt_config(v, trigger_events=None, combat_region=None, attacked_events=None
         "max_time": to_float(v.get("max_time"), 30.0),
         "offset": to_float(v.get("click_offset"), 25),
         "ignore_radius": to_float(v.get("ignore_radius"), 0),
+        "stay": False,   # Stay on target: klikataan vain, kun pelissä ei ole kohdetta (ikkunan rivin rasti)
     }
 
 
@@ -1353,6 +1354,22 @@ def run_follow(player, shape, cfg, stop, status):
     return moves
 
 
+STAY_POLL = 0.5      # Stay on target: kohdemerkin tarkistusväli (s)
+STAY_CONFIRM = 2.5   # klikkauksen jälkeen kohdemerkkiä odotetaan enintään näin kauan (s)
+STAY_SKIP = 5.0      # mobi, johon merkki ei tullut, ohitetaan näin kauan (s)
+
+
+def wait_for_target(hwnd, stop, timeout):
+    """Odottaa, että pelissä näkyy kohdemerkki. True, jos se ilmestyi ajoissa."""
+    until = time.monotonic() + timeout
+    while not stop.is_set() and time.monotonic() < until:
+        frame = vision.capture(hwnd)
+        if frame is not None and vision.has_target(frame[:, :, :3]):
+            return True
+        stop.wait(0.2)
+    return False
+
+
 def run_hunt(player, targets, cfg, stop, status, shared=None, leader=True):
     """Tunnistussilmukka yhdelle ikkunalle. Palauttaa klikkausten määrän.
 
@@ -1365,6 +1382,8 @@ def run_hunt(player, targets, cfg, stop, status, shared=None, leader=True):
     """
     follower = shared is not None and not leader
     clicks = 0
+    stay = cfg.get("stay") and cfg["click"]
+    free_since = None   # Stay on target: milloin kohdemerkki katosi
     abandoned = []  # [(paikka, vanhenemisaika)]: kuolleiden/vastaamattomien mobien kohdat
     combat = cfg["combat_region"]
     log = {"line": None, "own": -math.inf, "hostile": -math.inf, "macro": -math.inf}
@@ -1474,6 +1493,20 @@ def run_hunt(player, targets, cfg, stop, status, shared=None, leader=True):
                 continue
             center = region_center(frame.shape, cfg["region"])
             bounds = search_bounds(frame.shape, cfg["region"])
+            if stay:
+                # Kohde valittuna tai omia osumia yhä tulossa: ei klikata, vaan odotetaan, että mobi kuolee.
+                read_combat(frame)
+                now = time.monotonic()
+                if vision.has_target(frame[:, :, :3]) or now - log["own"] < FIGHT_HOLD:
+                    free_since = None
+                    status(f"target on - staying on it until it dies ({clicks} clicks)")
+                    stop.wait(STAY_POLL)
+                    continue
+                free_since = free_since or now
+                if now - free_since < NO_TARGET_WAIT:   # merkki voi peittyä hetkeksi
+                    status(f"no target - picking the next mob soon ({clicks} clicks)")
+                    stop.wait(STAY_POLL)
+                    continue
             matches = all_matches(frame, center)
             shared_id = None
             if follower:
@@ -1513,6 +1546,16 @@ def run_hunt(player, targets, cfg, stop, status, shared=None, leader=True):
                     continue
                 player.release_all()
                 status(f"{target.name}: macro played. {clicks} clicks.")
+            if stay:
+                # Ei seurata kuvaa: kohdemerkki kertoo, onko mobi valittu. Jos merkkiä ei tule, mobi jätetään
+                # hetkeksi, jotta seuraavaksi valitaan toinen.
+                if wait_for_target(player.hwnd, stop, STAY_CONFIRM):
+                    free_since = None
+                    status(f"{target.name} targeted - staying on it until it dies ({clicks} clicks)")
+                else:
+                    abandoned.append((track.match.center, time.monotonic() + STAY_SKIP))
+                    status(f"{target.name} didn't get targeted - trying another mob ({clicks} clicks)")
+                continue
 
             # Seurataan kohdetta, kunnes se katoaa (kuollut) tai aikaraja täyttyy.
             last_hit = None  # milloin COMBAT-lokiin tuli viimeksi oma osuma

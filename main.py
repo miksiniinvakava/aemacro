@@ -51,7 +51,7 @@ CHOPPING = "♣ Lumberjacking"
 LEGACY_GATHER = {"⛏ Mine rock": MINING, "♣ Chop trees": CHOPPING}
 WHEN = ("Continuously", "When mob found", "When attacked")
 ROLES = ("Independent", "Leader", "Follower")
-ROW_KEYS = ("mob", "macro", "when", "role", "follow", "gather", "char", "on")  # ikkunan rivin valinnat
+ROW_KEYS = ("mob", "macro", "when", "role", "follow", "gather", "char", "on", "stay")  # ikkunan rivin valinnat
 # Hahmoluokka: valinta asettaa ikkunan ajastetuiksi näppäimiksi luokan oletukset (settings["class_keys"]).
 CLASSES = ("Mage", "Warrior")
 # Maagin oletus: riimupaikkojen 1-8 täyttö Ctrl+F1...Ctrl+F8 (F1 = vk 112).
@@ -736,8 +736,8 @@ class App:
                 label(body, "No Ashen Empires windows are open. They appear here when you start the game.",
                       fg=MUTED, font=SMALL_FONT).grid(row=0, column=0, sticky="w")
             return
-        for col, text in enumerate(("Window", "", "Mob", "Macro", "When macro", "Role", "Follow", "Combat log",
-                                   "Class", "Timed keys")):
+        for col, text in enumerate(("Window", "", "Mob", "Stay on target", "Macro", "When macro", "Role", "Follow",
+                                   "Combat log", "Class", "Timed keys")):
             label(self.win_body, text, fg=GOLD, font=BOLD_FONT).grid(row=0, column=col, sticky="w", padx=4)
         for col, text in enumerate(("Window", "", "Gathering", "Messages", "Map")):
             label(self.gather_body, text, fg=GOLD, font=BOLD_FONT).grid(row=0, column=col, sticky="w", padx=4)
@@ -761,6 +761,8 @@ class App:
                    "gather": tk.StringVar(value=saved.get("gather") or NO_TASK),
                    "char": tk.StringVar(value=saved.get("char") or NO_TASK),
                    "on": tk.BooleanVar(value=saved.get("on", True) is not False),   # pois: ikkunassa ei ajeta mitään
+                   # Stay on target: mobia klikataan vain, kun pelissä ei ole kohdetta (ei vaihdeta kesken taistelun)
+                   "stay": tk.BooleanVar(value=bool(saved.get("stay"))),
                    "status": tk.StringVar(value=self.part_text(h))}
             self.rows[h] = row
             r = 1 + 2 * i
@@ -772,21 +774,22 @@ class App:
             mob_cb = combobox(self.win_body, row["mob"], width=18)
             mob_cb.grid(row=r, column=2, padx=4, pady=(4, 0))
             macro_cb = combobox(self.win_body, row["macro"], width=16)
-            macro_cb.grid(row=r, column=3, padx=4, pady=(4, 0))
-            combobox(self.win_body, row["when"], WHEN, width=15).grid(row=r, column=4, padx=4, pady=(4, 0))
-            combobox(self.win_body, row["role"], ROLES, width=11).grid(row=r, column=5, padx=4, pady=(4, 0))
-            checkbox(self.win_body, "", row["follow"]).grid(row=r, column=6, pady=(4, 0))
-            self.region_button(self.win_body, h, "combat").grid(row=r, column=7, padx=4, pady=(4, 0))
-            combobox(self.win_body, row["char"], (NO_TASK,) + CLASSES, width=8).grid(row=r, column=8, padx=4,
+            checkbox(self.win_body, "", row["stay"]).grid(row=r, column=3, pady=(4, 0))
+            macro_cb.grid(row=r, column=4, padx=4, pady=(4, 0))
+            combobox(self.win_body, row["when"], WHEN, width=15).grid(row=r, column=5, padx=4, pady=(4, 0))
+            combobox(self.win_body, row["role"], ROLES, width=11).grid(row=r, column=6, padx=4, pady=(4, 0))
+            checkbox(self.win_body, "", row["follow"]).grid(row=r, column=7, pady=(4, 0))
+            self.region_button(self.win_body, h, "combat").grid(row=r, column=8, padx=4, pady=(4, 0))
+            combobox(self.win_body, row["char"], (NO_TASK,) + CLASSES, width=8).grid(row=r, column=9, padx=4,
                                                                                    pady=(4, 0))
             tbtn = button(self.win_body, "", None, font=BODY_FONT, width=9)
             tbtn.config(command=lambda h=h, b=tbtn: self.edit_timers(h, b))
-            tbtn.grid(row=r, column=9, padx=4, pady=(4, 0))
+            tbtn.grid(row=r, column=10, padx=4, pady=(4, 0))
             self.row_buttons[h, "timers"] = tbtn
             self.show_timers(h, tbtn)
             # width=1 + sticky="ew": teksti täyttää rivin leveyden, mutta ei kasvata ikkunaa, kun se muuttuu.
             label(self.win_body, textvariable=row["status"], fg=MUTED, font=SMALL_FONT, width=1, anchor="w").grid(
-                row=r + 1, column=2, columnspan=8, sticky="ew", padx=4)
+                row=r + 1, column=2, columnspan=9, sticky="ew", padx=4)
             # Sama ikkuna Gathering-välilehdellä.
             gb = self.gather_body
             on_cb = checkbox(gb, self.window_label(h), row["on"])
@@ -1673,7 +1676,8 @@ class App:
             sh = self.shared if spec["targets"] and (is_leader or (spec["role"] == ROLES[2] and self.leader)) else None
             self.start_job(h, "Mob", run_hunt,
                            (BackgroundPlayer(h), spec["targets"] or [],
-                            hunt_config(self.settings, spec["trigger"], self.combat_regions.get(h), spec["attacked"]),
+                            dict(hunt_config(self.settings, spec["trigger"], self.combat_regions.get(h),
+                                             spec["attacked"]), stay=self.rows[h]["stay"].get()),
                             stop, self.job_status(h, "Mob"), sh, is_leader))
 
     def class_keys(self, name):
