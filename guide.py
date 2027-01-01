@@ -105,13 +105,11 @@ GUIDE = [
           "left, 5-8 = bottom row) and Every 3. The key is pressed when that slot has fewer runes than Runes below "
           "(default 2) or is empty, and again every 3 seconds until it is filled. Add one row per rune. The rune "
           "panel must be open and visible; the window shows the counts it reads under Runes of this window now."),
-    ("b", "A rune refill deselects your active spell. To select it again automatically, click the button next to "
-          "After a rune refill, press, and press your spell's hotkey. It is pressed about half a second after each "
-          "refill. Clear removes it."),
-    ("b", "Only when spell is off (mages): add your attack spell's hotkey, Every 2, and tick this. The key is "
-          "pressed whenever the cursor in that game window is the green arrow (no spell selected), so the spell "
-          "stays ready. Nothing is pressed while the cursor is the spell crosshair, or when the cursor isn't over "
-          "the game window. The Timed keys window shows what it sees under Cursor of this window now."),
+    ("b", "Spell key (mages): rune refills and potions deselect your active spell. Click the button next to "
+          "Spell key and press your attack spell's hotkey. It is then pressed about half a second after every other "
+          "timed key, and every 2 seconds whenever the cursor in that game window isn't the spell crosshair (green "
+          "arrow, or the cursor is outside the game area). The Timed keys window shows what it sees under Cursor "
+          "of this window now. Clear removes it."),
     ("b", "Timed keys work alone or together with Mob, Macro, Follow and gathering. They keep going while you move "
           "the character yourself. You can change them while the program is running."),
 

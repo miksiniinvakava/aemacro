@@ -879,15 +879,39 @@ def press_timer_key(player, t, stop, find_self=None, grab=None):
     return None
 
 
+SPELL_EVERY = 2.0   # loitsunäppäin painetaan enintään näin usein, kun tähtäintä ei näy
+
+
+def spell_key_of(timers):
+    """Ikkunan loitsunäppäin (aktiivisen loitsun pikanäppäin) tai None. Tallennettu omana ajastimenaan
+    (spell_key), vanhemmissa asetuksissa spell_off-rivinä tai riimurivien after-näppäimenä."""
+    for t in timers:
+        if (t.get("spell_key") or t.get("spell_off")) and t.get("vk"):
+            return {k: t[k] for k in ("vk", "name", "mods") if k in t}
+    return next((dict(t["after"]) for t in timers if t.get("after") and t["after"].get("vk")), None)
+
+
+def with_spell_key(timers, key):
+    """Lisää loitsunäppäimen: se painetaan jokaisen muun näppäimen jälkeen (riimun täyttö ja juomat poistavat
+    loitsun) ja aina, kun kursori ei ole loitsun tähtäin (enintään SPELL_EVERY välein)."""
+    rest = [{k: v for k, v in t.items() if k != "after"} for t in timers
+            if not (t.get("spell_key") or t.get("spell_off"))]
+    if not key or not key.get("vk"):
+        return rest
+    return [dict(t, after=dict(key)) for t in rest] + [dict(key, every=SPELL_EVERY, spell_off=True, spell_key=True)]
+
+
 def run_timers(player, timers, stop, status, read_bars=None, find_self=None, combat=None):
     """Painaa pikanäppäimiä (esim. parannus, totemit): timers = [{"vk", "name", "mods", "every", "hp", "stamina",
     "no_target", "rune", "rune_below", "spell_off"}]. rune: riimupaikka 1-8, jonka täyttönäppäin painetaan, kun määrä
-    on alle rune_below. spell_off: painetaan vain, kun kursori on vihreä nuoli eli loitsua ei ole valittu.
+    on alle rune_below. spell_off (loitsunäppäin, katso with_spell_key): painetaan, kun kursori ei ole loitsun
+    tähtäin (nuoli tai kursoria ei näy).
     Ilman rajaa näppäin painetaan heti alussa ja sitten every sekunnin välein. Jos hp tai stamina on annettu,
     näppäin painetaan vain, kun palkki on alle rajan (%), ja enintään every sekunnin välein (juoman
     odotusaika). Palkin puuttuminen: katso bar_low. no_target: painetaan vain, kun pelissä ei ole valittua
     kohdetta (esim. automaattinen kohteen valinta, joka ei vaihda kohdetta kesken taistelun).
     Palauttaa painallusten määrän."""
+    timers = with_spell_key(timers, spell_key_of(timers))
     timers = [dict(t, every=max(TIMER_MIN_EVERY, to_float(t.get("every"), 30.0))) for t in timers if t.get("vk")]
     if not timers:
         return 0
@@ -948,7 +972,7 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None, com
                      and now - own_hit_at >= FIGHT_HOLD)
         ready = [i for i, t in enumerate(timers)
                  if due[i] <= now and bar_low(t, values) and (no_target or not t.get("no_target"))
-                 and (values.get("spell") is False or not t.get("spell_off"))]
+                 and (values.get("spell") is not True or not t.get("spell_off"))]
         if ready and now - last_press >= TIMER_GAP:
             i = min(ready, key=due.__getitem__)
             t = timers[i]
@@ -962,6 +986,10 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None, com
             # Ajastettu näppäin pysyy aikataulussaan; rajallisen odotus alkaa painalluksesta.
             limited = t.get("hp") or t.get("stamina") or t.get("no_target") or t.get("rune") or t.get("spell_off")
             due[i] = now + t["every"] if limited else max(due[i] + t["every"], now + TIMER_GAP)
+            if t.get("after") and t["after"].get("vk"):   # loitsu valittiin juuri: ei heti uudelleen
+                for j, other in enumerate(timers):
+                    if other.get("spell_off"):
+                        due[j] = max(due[j], last_press + other["every"])
             then = f" then {t['after']['name']}" if t.get("after") and t["after"].get("vk") else ""
             clicked = t.get("click_self") and (not problem or "mob" in problem)
             status(f"pressed {t['name']}{then}" + (" and clicked the character" if clicked else "")

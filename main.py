@@ -904,9 +904,9 @@ class App:
                    "under it, and every N seconds while it stays under.\n"
                    "Click character: after the key, your character is clicked (for bandages: HP below 50, every 12).\n"
                    "Only when no target: pressed only when no mob is targeted (red corners), e.g. the auto target key.\n"
-                   "Only when spell is off (mages): pressed when the cursor is the green arrow, e.g. your attack spell's "
-                   "hotkey, so the\nspell stays selected. Nothing is pressed while the cursor shows the spell "
-                   "crosshair or isn't in the game window.\n"
+                   "Spell key (mages, below the keys): your attack spell's hotkey. It is pressed right after every "
+                   "other key here (rune refills\nand potions drop the spell), and every 2 s whenever the cursor isn't "
+                   "the spell crosshair.\n"
                    "Rune slot (mages): 1-4 = top row of the rune panel, 5-8 = bottom row. The key (e.g. Ctrl+F1) is pressed "
                    "when that\nslot has fewer runes than Runes below (default 2) or is empty, and every N seconds until "
                    "it is filled.\nThe rune panel must be open. If several limits are filled in, the key is pressed when "
@@ -952,9 +952,9 @@ class App:
             win.bind("<Key>", got)
             win.focus_set()
 
-        # Riimun täytön jälkeen painettava näppäin (aktiivisen loitsun valinta), yhteinen kaikille riimuriveille.
-        after = {"key": next((t["after"] for t in self.timer_keys.get(hwnd) or [] if t.get("after")), None),
-                 "btn": None}
+        # Ikkunan loitsunäppäin (aktiivisen loitsun valinta): painetaan muiden näppäinten jälkeen ja aina, kun
+        # tähtäintä ei näy (engine.with_spell_key). Ei näy omana rivinään.
+        after = {"key": engine.spell_key_of(self.timer_keys.get(hwnd) or []), "btn": None}
 
         def remove(item):
             rows.remove(item)
@@ -972,7 +972,6 @@ class App:
                 label(body, "Only when no target", fg=GOLD, font=BOLD_FONT).grid(row=0, column=5, sticky="w", padx=4)
                 label(body, "Rune slot", fg=GOLD, font=BOLD_FONT).grid(row=0, column=6, sticky="w", padx=4)
                 label(body, "Runes below", fg=GOLD, font=BOLD_FONT).grid(row=0, column=7, sticky="w", padx=4)
-                label(body, "Only when spell is off", fg=GOLD, font=BOLD_FONT).grid(row=0, column=8, sticky="w", padx=4)
             else:
                 label(body, "No timed keys yet. Click + Key.", fg=MUTED).grid(row=0, column=0, sticky="w")
             for i, item in enumerate(rows, start=1):
@@ -988,12 +987,10 @@ class App:
                 checkbox(body, "", item["no_target"]).grid(row=i, column=5, padx=4, pady=2)
                 entry(body, item["rune"], width=6).grid(row=i, column=6, padx=4, pady=2, sticky="w")
                 entry(body, item["rune_below"], width=6).grid(row=i, column=7, padx=4, pady=2, sticky="w")
-                checkbox(body, "", item["spell_off"]).grid(row=i, column=8, padx=4, pady=2)
                 button(body, "Remove", lambda it=item: remove(it), font=BODY_FONT).grid(
-                    row=i, column=9, padx=4, pady=2)
+                    row=i, column=8, padx=4, pady=2)
 
-        def add(key=None, every=30, hp=None, stamina=None, click=False, no_target=False, rune=None, rune_below=None,
-                spell_off=False):
+        def add(key=None, every=30, hp=None, stamina=None, click=False, no_target=False, rune=None, rune_below=None):
             rows.append({"key": key, "every": tk.StringVar(value=f"{every:g}" if isinstance(every, float)
                                                            else str(every)),
                          "hp": tk.StringVar(value=f"{hp:g}" if hp else ""),
@@ -1001,18 +998,17 @@ class App:
                          "click": tk.BooleanVar(value=bool(click)),
                          "no_target": tk.BooleanVar(value=bool(no_target)),
                          "rune": tk.StringVar(value=str(rune) if rune else ""),
-                         "rune_below": tk.StringVar(value=f"{rune_below:g}" if rune_below else ""),
-                         "spell_off": tk.BooleanVar(value=bool(spell_off)), "btn": None})
+                         "rune_below": tk.StringVar(value=f"{rune_below:g}" if rune_below else ""), "btn": None})
 
         def add_new():
             add()
             draw()
             capture(rows[-1])
 
-        for t in self.timer_keys.get(hwnd) or []:
+        for t in engine.with_spell_key(self.timer_keys.get(hwnd) or [], None):   # ilman loitsunäppäimen riviä
             key = {k: t[k] for k in ("vk", "name", "mods") if k in t}
             add(key, t.get("every", 30), t.get("hp"), t.get("stamina"), t.get("click_self"), t.get("no_target"),
-                t.get("rune"), t.get("rune_below"), t.get("spell_off"))
+                t.get("rune"), t.get("rune_below"))
         draw()
 
         def collect():
@@ -1025,21 +1021,17 @@ class App:
                         timer["click_self"] = True
                     if item["no_target"].get():
                         timer["no_target"] = True
-                    if item["spell_off"].get():
-                        timer["spell_off"] = True
                     slot = int(engine.to_float(item["rune"].get(), 0))
                     if 1 <= slot <= 8:
                         timer["rune"] = slot
                         below = engine.to_float(item["rune_below"].get(), 0)
                         timer["rune_below"] = below if below > 0 else engine.RUNE_BELOW
-                        if after["key"]:
-                            timer["after"] = dict(after["key"])
                     for bar in engine.BAR_NAMES:
                         limit = engine.to_float(item[bar].get().replace("%", "").strip(), 0)
                         if limit > 0:
                             timer[bar] = min(100.0, limit)
                     timers.append(timer)
-            return timers
+            return engine.with_spell_key(timers, after["key"])
 
         def save():
             timers = collect()
@@ -1069,11 +1061,13 @@ class App:
 
         spell = tk.Frame(win, bg=PANEL)
         spell.pack(fill="x", pady=(8, 0))
-        label(spell, "After a rune refill, press (to select your spell again):", font=BODY_FONT).pack(side="left")
+        label(spell, "Spell key (mages):", font=BODY_FONT).pack(side="left")
         after["btn"] = button(spell, after["key"]["name"] if after["key"] else "none", None, font=BODY_FONT, width=14)
         after["btn"].config(command=lambda: capture(after))
         after["btn"].pack(side="left", padx=8)
         button(spell, "Clear", clear_after, font=BODY_FONT).pack(side="left")
+        label(spell, "pressed after every key above, and every 2 s while the cursor isn't the spell crosshair",
+              fg=MUTED, font=SMALL_FONT).pack(side="left", padx=8)
 
         bar = tk.Frame(win, bg=PANEL)
         bar.pack(fill="x", pady=(8, 0))

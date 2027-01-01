@@ -6,9 +6,9 @@ Versions before 1.5.0 were numbered afterwards, from the project's history.
 ## [Unreleased]
 
 ### Added
-- "Only when spell is off" for timed keys (mages): the key is pressed when the game's cursor is the green arrow
-  (no spell selected), so the attack spell stays selected. Nothing is pressed while the spell crosshair shows or
-  the cursor isn't visible.
+- Spell key for mages in Timed keys (replaces "After a rune refill, press"): your attack spell's hotkey is pressed
+  right after every other timed key (rune refills and potions drop the spell), and every 2 s whenever the cursor
+  isn't the spell crosshair. Older "after" keys are used as the spell key automatically.
 
 ### Fixed
 - "Only when no target" could still switch targets mid-fight when the mob stood on top of the character and hid
