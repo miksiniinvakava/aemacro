@@ -3,6 +3,12 @@
 All notable changes to AeMacroFriend. Dates are when the change was made.
 Versions before 1.5.0 were numbered afterwards, from the project's history.
 
+## [Unreleased]
+
+### Added
+- Mages cast their attack spell on the target: when the spell is selected (crosshair) and a mob is targeted, the
+  program clicks the mob at its target marker, at most once a second (not while HP is under the healing limit).
+
 ## [1.7.0] - 2027-01-01
 
 ### Added

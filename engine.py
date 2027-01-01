@@ -726,6 +726,8 @@ class BarReader:
             return values
         if "target" in values:
             values["target"] = vision.has_target(frame[:, :, :3])
+        if "target_at" in values:   # valitun mobin klikkauskohta (loitsu valittuun mobiin)
+            values["target_at"] = vision.target_point(frame[:, :, :3])
         if "combat" in values and self.combat:   # (oma osuma, mobin osuma, rivin tunniste)
             values["combat"] = vision.combat_last_line(frame, self.combat)
         if "spell" in values:   # True = loitsu valittu, False = nuoli (ei loitsua), None = kursoria ei näy
@@ -886,6 +888,7 @@ def click_self_and_retarget(player, stop, find_self, grab, memory):
 
 
 SPELL_EVERY = 2.0   # loitsunäppäin painetaan enintään näin usein, kun tähtäintä ei näy
+CAST_EVERY = 1.0    # loitsu klikataan valittuun mobiin enintään näin usein (s)
 
 
 def spell_key_of(timers):
@@ -933,11 +936,16 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None, com
     needs = {**{b: b for b in BAR_NAMES}, "target": "no_target", "runes": "rune", "spell": "spell_off"}
     used = [b for b, key in needs.items() if any(t.get(key) for t in timers)]
     reads = used + (["combat"] if combat and "target" in used else [])   # taistelu jatkuu -> ei kohteen vaihtoa
+    # Maagi: kun loitsu on valittuna (tähtäin) ja mobi on valittu, loitsu klikataan mobiin.
+    caster = next((t for t in timers if t.get("spell_key")), None)
+    if caster:
+        reads.append("target_at")
     if used and read_bars is None:
         read_bars = BarReader(player.hwnd, reads, combat).read
     if not used:
         status(", ".join(f"{t['name']} every {t['every']:g} s" for t in timers))
     values, read_at, last_press = {}, -math.inf, -math.inf
+    last_cast, casts = -math.inf, 0
     target_seen = -math.inf   # milloin kohdemerkki viimeksi näkyi
     own_hit_at, combat_line = -math.inf, None   # milloin COMBAT-lokiin tuli viimeksi uusi oma osuma
 
@@ -978,7 +986,8 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None, com
                         rearmed[i] = True
                     elif rearmed[i] and stamina < t["stamina"]:
                         due[i] = min(due[i], now)
-            status(", ".join(show(b) for b in used) + f" ({presses} presses)")
+            status(", ".join(show(b) for b in used) + f" ({presses} presses"
+                   + (f", {casts} casts)" if caster else ")"))
         no_target = (values.get("target") is False and now - target_seen >= NO_TARGET_WAIT
                      and now - own_hit_at >= FIGHT_HOLD)
         ready = [i for i, t in enumerate(timers)
@@ -1007,6 +1016,16 @@ def run_timers(player, timers, stop, status, read_bars=None, find_self=None, com
             status(f"pressed {t['name']}{then}" + (" and clicked the character" if clicked else "")
                    + (f" at {', '.join(seen)}" if seen else "") + (f" - {problem}" if problem else "")
                    + f" ({presses} presses)")
+            continue
+        hp = values.get("hp")
+        if caster and values.get("spell") is True and values.get("target_at") and now - last_cast >= CAST_EVERY \
+                and now - last_press >= TIMER_GAP \
+                and not (caster.get("hp_above") and hp is not None and hp < caster["hp_above"]):
+            x, y = values["target_at"]
+            click_at(player, int(x), int(y), "left", 1, stop)
+            casts += 1
+            last_cast = last_press = time.monotonic()
+            status(f"cast the spell on the target ({casts} casts, {presses} presses)")
             continue
         # Seuraava tapahtuma: palkkien luku tai seuraava erääntyvä näppäin.
         wake = [last_press + TIMER_GAP] if ready else []
